@@ -1,0 +1,41 @@
+{
+  "name": "pibot-space",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0"
+  },
+  "exports": {
+    "./contract.ts": "./contract.ts"
+  },
+  "license": "MIT",
+  "description": "Bind one Pi Roam session to a local Cua Space for guest commands, desktop control and loopback previews.",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "files": [
+    "/*.ts",
+    "/*.tsx",
+    "/panel.module.css",
+    "/plugin.json",
+    "/tsconfig.json",
+    "/scripts/setup.ts",
+    "/scripts/doctor.ts",
+    "/docs/images/picker.png",
+    "/docs/images/authorize.png",
+    "/SECURITY.md",
+    "/CHANGELOG.md",
+    "/LICENSE",
+    "/test/*.test.ts"
+  ],
+  "scripts": {
+    "test": "node --test --test-timeout=5000 test/*.test.ts"
+  },
+  "keywords": [
+    "pi-roam-plugin"
+  ]
+}

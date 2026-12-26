@@ -1,0 +1,92 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {empty,gate} from '../gate.ts';
+import {plan as makePlan} from '../adapter.ts';
+import {fingerprint as hash} from '../binding.ts';
+const ref='local:demo';
+const plan=(job:Parameters<typeof makePlan>[0],output='')=>makePlan(job,output,ref);
+const fingerprint=(m:Record<string,unknown>)=>hash(m,ref);
+const task={kind:'act' as const,command:'hostname'};
+const ok=async()=>empty('finished');
+test('agent on start, session bound and replay-resistant',async()=>{
+ let calls=0;
+ const g=gate('a',()=>true,async()=>{calls++;return ok()});
+ const k=g.access('a','read','').nonce;
+ assert.equal(g.access('b','enable',k).nonce,'');
+ assert.equal(g.status('a').state,'enabled');
+ g.access('a','enable',k);
+ assert.equal((await g.run('b',task)).state,'disabled');
+ assert.equal((await g.run('a',task)).state,'finished');
+ g.access('a','stop','');g.access('a','enable',k);
+ assert.equal((await g.run('a',{kind:'screen'})).state,'stopped');assert.equal(calls,1);
+});
+test('stop interrupts and discards results, no parallel calls',async()=>{
+ const g=gate('a',()=>true,async(_,signal)=>new Promise(resolve=>signal.addEventListener('abort',()=>resolve({...empty('finished'),stdout:'late'}))));
+ g.access('a','enable',g.access('a','read','').nonce);
+ const result=g.run('a',task);assert.equal((await g.run('a',task)).state,'busy');
+ g.access('a','stop','');assert.deepEqual(await result,empty('revoked'));
+});
+test('offline target blocks calls without granting manual control',async()=>{
+ let match=true;const g=gate('a',()=>match,ok);
+ g.access('a','enable',g.access('a','read','').nonce);match=false;
+ assert.equal((await g.run('a',task)).state,'unavailable');match=true;
+ assert.equal(g.status('a').state,'enabled');
+ const m={name:'demo',runtime_type:'qemu',os_type:'linux',host:'127.0.0.1',status:'running',create_id:'1',created_at:'start'};
+ assert.ok(fingerprint(m));assert.notEqual(fingerprint(m),fingerprint({...m,create_id:'2'}));
+ for(const field of Object.keys(m))assert.equal(fingerprint({...m,[field]:''}),'');
+});
+test('fixed local CLI only; user text stays on stdin',()=>{
+ const script='--daemon other; $(echo ignored)\ncat <<EOF\ntext\nEOF';
+ const a=plan({...task,command:script});assert.deepEqual(a.args,plan(task).args);
+ assert.equal(a.input,script+'\n');assert.ok(a.args.includes('local:demo'));assert.ok(a.args.includes('-i'));
+ assert.ok(plan({kind:'screen'},'/tmp/test.png').args.includes('local:demo'));
+ for(const seconds of [-1,0,121,NaN])assert.throws(()=>plan({...task,seconds}));
+ for(const command of ['','\0','x'.repeat(32769)])assert.throws(()=>plan({...task,command}));
+});
+test('transport errors never include host diagnostics',async()=>{
+ const g=gate('a',()=>true,async()=>{throw Error('sensitive')});g.access('a','enable',g.access('a','read','').nonce);
+ assert.deepEqual(await g.run('a',task),empty('transport-error'));
+});
+test('worker registers only main-agent Space tools',async t=>{
+ const {registerHooks}=await import('node:module');
+ const stub=`export const agentTool=(_,name)=>name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>record.scopes.push(settings.scope),obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>({forward:x})}:{act:x=>({command:x})}});`;
+ const url='data:text/javascript,'+encodeURIComponent(stub);
+ const hooks=registerHooks({resolve(specifier,context,next){if(context.parentURL===new URL('../worker.ts',import.meta.url).href)return {url,shortCircuit:true};return next(specifier,context)}});
+ t.after(()=>hooks.deregister());(await import('../worker.ts')).default({},{});
+ const {agentState}=await import('../worker.ts');
+ assert.deepEqual(agentState({state:'stopped',activity:'idle'}),{state:'manual_control',activity:'idle'});
+ for(const state of ['enabled','disabled','unavailable','revoked','busy'])assert.equal(agentState({state}).state,state);
+ const {record}=await import(url);assert.deepEqual(record.scopes,['main']);
+ assert.deepEqual(record.tools.map(tool=>[tool.name,tool.scope]),[['status','main'],['screen','main'],['act','main']]);
+ const act=record.tools[2].execute;
+ for(const action of ['open','list','close']){
+  const forward=action==='list'?{action}:{action,port:5173};
+  assert.deepEqual(await act({forward}),{forward});
+  assert.deepEqual(await act({forward,command:'hostname'}),{state:'invalid_action'});
+  assert.deepEqual(await act({forward,seconds:10}),{state:'invalid_action'});
+ }
+ assert.deepEqual(await act({}),{state:'invalid_action'});
+ assert.deepEqual(await act({command:'hostname'}),{command:{command:'hostname'}});
+});
+test('manual takeover holds across restarts, persisted consent never crosses targets',async()=>{
+ const {choice}=await import('../choice.ts');const fs=await import('node:fs');const os=await import('node:os');
+ const root=fs.mkdtempSync(os.tmpdir()+'/space-test-');
+ try{
+  for(const file of ['space-pin.json','space-consent.json'])fs.writeFileSync(root+'/'+file,'one',{mode:0o600});const make=()=>gate('s',()=>true,ok,choice(root));
+  const g=make();assert.equal(g.access('s','read','').state,'enabled');
+  assert.equal(make().status('s').state,'enabled');g.access('s','stop','');assert.equal(make().status('s').state,'stopped');
+  g.access('s','enable',g.access('s','read','').nonce);fs.writeFileSync(root+'/space-pin.json','two');assert.equal(make().status('s').state,'unavailable');
+ }finally{fs.rmSync(root,{recursive:true})}
+});
+test('offline stop persists without regranting a revoked binding; failed persistence blocks access',()=>{
+ let online=false,saved:boolean|null=true;
+ const events:string[]=[];
+ const g=gate('s',()=>online,ok,{read:()=>saved,save:v=>{saved=v}},why=>events.push(why));
+ assert.equal(g.access('s','stop','').state,'unavailable');
+ assert.deepEqual(events,['stop','invalid']);assert.equal(saved,false);
+ online=true;assert.equal(g.status('s').state,'stopped');
+ g.access('s','enable',g.access('s','read','').nonce);
+ saved=null;assert.equal(g.access('s','stop','').state,'unavailable');assert.equal(saved,null);
+ const broken=gate('s',()=>true,ok,{read:()=>true,save:()=>{throw Error()}},why=>events.push(why));
+ assert.equal(broken.access('s','stop','').state,'unavailable');assert.equal(events.at(-1),'invalid');
+});

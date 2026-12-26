@@ -1,0 +1,201 @@
+import {test,type TestContext} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {chmodSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,statSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname,join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {paths,readBinding} from '../binding.ts';
+import {choice} from '../choice.ts';
+import {empty,gate} from '../gate.ts';
+
+const session='00000000-0000-7000-8000-000000000001',ref='local:demo';
+const meta={name:'demo',runtime_type:'qemu',os_type:'linux',host:'127.0.0.1',status:'running',create_id:'private-id',created_at:'start',token:'private-token'};
+const script=fileURLToPath(new URL('../scripts/setup.ts',import.meta.url));
+function fixture(t:TestContext){
+ const home=mkdtempSync(join(tmpdir(),'space-setup-'));
+ t.after(()=>rmSync(home,{recursive:true,force:true}));
+ const config=paths(home),{root,stateDir,cliPath}=config;
+ const metadata=join(stateDir,'demo.json'),pin=join(root,'space-pin.json'),consent=join(root,'space-consent.json');
+ mkdirSync(join(home,'.cua/vmm/qemu/demo'),{recursive:true});
+ mkdirSync(stateDir,{recursive:true});mkdirSync(dirname(cliPath),{recursive:true});
+ writeFileSync(cliPath,'not a real CLI',{mode:0o700});
+ writeFileSync(metadata,JSON.stringify(meta));
+ function run(expected:number,...args:string[]){
+  const child=spawnSync(process.execPath,[script,...args],{env:{HOME:home,PATH:dirname(cliPath)},encoding:'utf8'});
+  const output=child.stdout+child.stderr;
+  for(const secret of [session,ref,home,meta.create_id,meta.token])assert.ok(!output.includes(secret));
+  assert.equal(child.status,expected,output);
+  return output;
+ }
+ const bind=(expected=0)=>run(expected,'bind',session,ref,'--grant-agent');
+ return {home,config,root,cliPath,metadata,pin,consent,bind,run};
+}
+test('setup is explicit, private, non-overwriting and scoped to the current creation and generation',async t=>{
+ const {config,root,metadata,pin,consent,bind,run}=fixture(t);
+ assert.equal(readBinding(config).session,'');
+ bind();assert.equal(statSync(root).mode&0o777,0o700);
+ for(const path of [pin,consent]){
+  assert.equal(statSync(path).mode&0o777,0o600);
+  const text=readFileSync(path,'utf8');assert.ok(!text.includes(meta.create_id)&&!text.includes(meta.token));
+ }
+ const loaded=readBinding(config),saved=choice(root);
+ const agent=gate(loaded.session,loaded.match,async()=>empty('finished'),saved);
+ assert.equal(agent.status(session).state,'enabled');
+ assert.equal(agent.status('other').state,'disabled');
+ agent.access(session,'stop','');bind(1);assert.equal(agent.status(session).state,'stopped');
+ writeFileSync(metadata,JSON.stringify({...meta,create_id:'replacement'}));
+ assert.equal(agent.status(session).state,'unavailable');
+ writeFileSync(metadata,JSON.stringify(meta));assert.equal(agent.status(session).state,'stopped');
+ run(0,'revoke');assert.equal(loaded.match(),false);assert.equal(saved.read(),null);
+ run(0,'revoke');bind();assert.equal(readBinding(config).match(),true);
+ assert.equal(loaded.match(),false);assert.throws(()=>saved.save(true));
+ assert.equal((await agent.run(session,{kind:'screen'})).state,'unavailable');
+ run(0,'uninstall');run(0,'uninstall');assert.ok(!existsSync(root));assert.ok(existsSync(metadata));
+});
+test('setup refuses unsafe targets, missing explicit grant, wrong metadata and missing executable',t=>{
+ const {root,metadata,cliPath,bind,run}=fixture(t);
+ for(const bad of ['local:../demo','demo','remote:demo','local:--flag','local:demo/file','local:demo\n'])run(2,'bind',session,bad,'--grant-agent');
+ run(2,'bind',session,ref);run(2,'bind','not-a-session',ref,'--grant-agent');
+ for(const changes of [{host:'localhost'},{name:'other'},{status:'offline'},{created_at:{}},{create_id:''}]){
+  writeFileSync(metadata,JSON.stringify({...meta,...changes}));bind(1);
+ }
+ writeFileSync(metadata,JSON.stringify(meta));chmodSync(cliPath,0o600);bind(1);
+ assert.ok(!existsSync(root));
+});
+test('lost consent and unsafe files fail closed; cleanup never follows links or recursively removes unrelated data',t=>{
+ const {config,root,metadata,pin,consent,bind,run}=fixture(t);bind();
+ const loaded=readBinding(config),agent=gate(session,loaded.match,async()=>empty('finished'),choice(root));
+ chmodSync(pin,0o644);assert.equal(agent.status(session).state,'unavailable');chmodSync(pin,0o600);
+ unlinkSync(consent);assert.equal(agent.status(session).state,'unavailable');assert.equal(choice(root).read(),null);
+ symlinkSync(metadata,consent);assert.equal(choice(root).read(),null);
+ const other=join(root,'untouched');writeFileSync(other,'keep');run(1,'uninstall');
+ assert.ok(existsSync(metadata)&&existsSync(other));assert.equal(loaded.match(),false);
+});
+
+test('isolated fake CLI: close, takeover and binding removal shut real loopback sockets',t=>{
+ const {home,cliPath,bind}=fixture(t);
+ // This fixture never contacts Cua. Exercise the actual timeout wrapper and HTTP probe.
+ writeFileSync(cliPath,`#!${process.execPath}
+const [guest_port,port]=process.argv.at(-1).split(':').map(Number);
+const host='127.0.0.1';
+if(process.argv.at(-2)!=='local:demo'||guest_port!==5173)process.exit(2);
+require('node:http').createServer((req,res)=>res.end('demo')).listen(port,host,()=>{
+ console.log(JSON.stringify({name:'local:demo',guest_port,local_addr:host+':'+port}));
+});
+setTimeout(()=>process.exit(1),3500).unref();
+`);
+ bind();
+ const script=`
+ import assert from 'node:assert/strict';
+ import {unlinkSync} from 'node:fs';
+ import {setTimeout as delay} from 'node:timers/promises';
+ import {policy,execute} from './adapter.ts';
+ import {runtime} from './runtime.ts';
+ import {choice} from './choice.ts';
+ import {checkHttp} from './forward.ts';
+ const pin=policy(),s=pin.session;
+ assert.equal(s,'${session}');
+ const app=runtime(pin,execute,choice());
+ const run=action=>app.ports.run(s,{action,port:5173});
+ try{
+  for(const cause of ['close','takeover','revoke']){
+   const opened=await run('open');assert.equal(opened.state,'ready');
+   const port=Number(new URL(opened.links[0].url).port);
+   assert.deepEqual((await app.ports.run(s,{action:'list'})).links,opened.links);
+   if(cause==='close')assert.equal((await run('close')).state,'closed');
+   if(cause==='takeover')assert.equal(app.panel.access(s,'stop','').state,'stopped');
+   if(cause==='revoke')unlinkSync(process.env.HOME+'/.local/share/pibot/space-v1/space-pin.json');
+   const alive=()=>checkHttp(port,new AbortController().signal);
+   for(let i=0;i<80&&await alive();i++)await delay(25);
+   assert.equal(await alive(),false,cause);
+   if(cause==='takeover'){
+    app.panel.access(s,'enable',app.panel.access(s,'read','').nonce);
+    assert.ok(['closed','not_open'].includes((await run('close')).state));
+   }
+   if(cause==='revoke')assert.equal((await run('open')).state,'unavailable');
+  }
+ }finally{app.dispose()}`;
+ const result=spawnSync(process.execPath,['--input-type=module','-e',script],{
+  cwd:new URL('../',import.meta.url),env:{HOME:home},encoding:'utf8',timeout:4400});
+ assert.equal(result.status,0,result.stderr);
+});
+
+test('doctor checks offline prerequisites without executing tools, creating state or leaking metadata',t=>{
+ const {home,root,cliPath,metadata,run}=fixture(t);
+ const marker=join(home,'executed');
+ writeFileSync(cliPath,'#!/bin/sh\n: > "$HOME/executed"\n');
+ assert.match(run(1,'doctor'),/FAIL: Pi Roam/);
+ symlinkSync(cliPath,join(dirname(cliPath),'pi-roam'));
+ assert.match(run(0,'doctor'),/Space not checked/);
+ assert.match(run(0,'doctor',ref),/metadata reports running/);
+ run(2,'doctor','local:../demo');run(2,'doctor',ref,'--grant-agent');
+ writeFileSync(metadata,JSON.stringify({...meta,status:'offline'}));
+ assert.match(run(1,'doctor',ref),/FAIL: Local Linux/);
+ chmodSync(cliPath,0o600);assert.match(run(1,'doctor'),/FAIL: Cua/);
+ assert.ok(!existsSync(marker)&&!existsSync(root));
+});
+test('doctor detects stale or partial state without changing consent',t=>{
+ const {root,cliPath,metadata,run,bind,consent,pin}=fixture(t);
+ symlinkSync(cliPath,join(dirname(cliPath),'pi-roam'));bind();
+ choice(root).save(false);const before=readFileSync(consent);
+ assert.match(run(0,'doctor',ref),/Existing binding matches/);
+ writeFileSync(metadata,JSON.stringify({...meta,create_id:'other'}));
+ assert.match(run(1,'doctor'),/FAIL: Existing binding/);
+ unlinkSync(pin);run(1,'doctor');assert.deepEqual(readFileSync(consent),before);
+ chmodSync(root,0o755);assert.match(run(1,'doctor'),/FAIL: Private binding/);
+});
+
+import {onboarding} from '../onboarding.ts';
+test('app requires real runtime folder, fresh candidate, explicit grant and one session; revocation checks generation',async t=>{
+ const {home,config,metadata,root,run}=fixture(t),wizard=onboarding(config);
+ const dir=join(home,'.cua/vmm/qemu/demo');rmSync(dir,{recursive:true});
+ assert.equal(wizard.list().state,'runtime');assert.match(run(1,'doctor',ref),/FAIL: Local QEMU/);
+ mkdirSync(dir);const {ticket}=wizard.list().spaces[0];let made=0;
+ const create=async()=>{made++;return session};
+ assert.equal(await wizard.connect(ref,ticket,false,create),'');assert.equal(made,0);
+ writeFileSync(metadata,JSON.stringify({...meta,create_id:'new'}));
+ assert.equal(await wizard.connect(ref,ticket,true,create),'');assert.equal(made,0);
+ writeFileSync(metadata,JSON.stringify(meta));
+ const {ticket:fresh}=wizard.list().spaces[0];
+ const result=wizard.connect(ref,fresh,true,create);
+ assert.equal(await wizard.connect(ref,fresh,true,create),'');assert.equal(await result,session);
+ assert.equal(made,1);assert.equal(wizard.list().state,'existing');
+ const pin=readBinding(config);assert.equal(pin.match(),true);
+ assert.equal(wizard.revoke(session,'old'),false);assert.equal(pin.match(),true);
+ assert.equal(wizard.revoke(session,pin.generation),true);assert.equal(pin.match(),false);
+ assert.equal(wizard.list().state,'choose');writeFileSync(join(root,'..','space-pin.json'),'legacy');
+ assert.equal(wizard.list().state,'existing');
+});
+test('app revalidates the selected VM after creating the private session',async t=>{
+ const {config,metadata,root}=fixture(t),wizard=onboarding(config);
+ const {ticket}=wizard.list().spaces[0];
+ const grant=await wizard.connect(ref,ticket,true,async()=>{unlinkSync(metadata);return session});
+ assert.equal(grant,'');assert.equal(existsSync(root),false);
+});
+
+test('terminal setup cannot bypass missing runtime or legacy binding checks',t=>{
+ const {home,root,bind}=fixture(t);
+ const dir=join(home,'.cua/vmm/qemu/demo');rmSync(dir,{recursive:true});
+ bind(1);assert.ok(!existsSync(root));
+ mkdirSync(dir);mkdirSync(dirname(root),{recursive:true});
+ const legacy=join(dirname(root),'space-consent.json');writeFileSync(legacy,'legacy');
+ bind(1);assert.ok(!existsSync(root));assert.equal(readFileSync(legacy,'utf8'),'legacy');
+});
+
+test('connection choices expire, cannot be replayed after revocation and never expose the VM fingerprint',async t=>{
+ const {config}=fixture(t);let now=0,made=0;
+ const wizard=onboarding(config,()=>now),create=async()=>{made++;return session};
+ const first=wizard.list().spaces[0];assert.match(first.ticket,/^[a-f0-9-]{36}$/);
+ now+=300_000;assert.equal(await wizard.connect(ref,first.ticket,true,create),'');assert.equal(made,0);
+ const second=wizard.list().spaces[0];assert.notEqual(first.ticket,second.ticket);
+ assert.equal(await wizard.connect(ref,second.ticket,true,create),session);
+ assert.ok(wizard.revoke(session,readBinding(config).generation));
+ assert.notEqual(wizard.list().spaces[0].ticket,second.ticket);
+ assert.equal(await wizard.connect(ref,second.ticket,true,create),'');assert.equal(made,1);
+ assert.equal(readBinding(config).session,'');
+});
+test('an incomplete pin is not repaired by silently granting fresh consent',t=>{
+ const {root,consent,pin,bind}=fixture(t);mkdirSync(root,{mode:0o700,recursive:true});
+ writeFileSync(pin,'old',{mode:0o600});bind(1);assert.equal(readFileSync(pin,'utf8'),'old');assert.equal(existsSync(consent),false);
+});

@@ -1,0 +1,22 @@
+# Security boundaries and release checks
+
+Use a trusted single-user Linux host. Anyone who controls the OS account, Pi server, plugins, browser extensions, CLI, local metadata or the bound conversation may be able to influence execution. Do not give an untrusted person write access to this session or source folder. The plugin does not isolate other tools, control guest network egress or make arbitrary shell commands safe.
+
+- Worker endpoints take the session from Pi's authenticated worker principal. Pi Roam enforces main-agent tool scope; the server cannot independently distinguish code running inside the same worker. Owner panel endpoints are separate. Treat plugins as trusted code. A tool switch is not a kill switch.
+- Only the owner can request a connection in the app. A selection expires after five minutes. A connection attempt consumes the current choices, and the server checks the selected VM identity again after creating the private session. A failed connection may leave an unbound chat. The expiry applies to the selection, **not** to the persistent permission. Use Disconnect → Revoke access to remove that permission. Closing the window or hiding the desktop does not revoke it.
+- The adapter checks local metadata and a pinned creation identity. Checks are not atomic with the name-based Cua invocation. Never replace, rename or recreate a Space while bound. Stop all activity and revoke before reprovisioning. Invalid or missing identity requires investigation, not a fallback.
+- Takeover and revocation block new requests and attempt to cancel local processes. Detection of external changes is not instantaneous. Already delivered input, data, writes, detached jobs and existing connections cannot be recalled. After a crash, check for remaining processes and listeners. Do not reuse stale URLs.
+- A preview is unauthenticated HTTP on **127.0.0.1 of the Pi server**, not necessarily the browser's computer. Other local processes and browser-originated requests can reach it. Never expose a private dashboard, credentials, admin functions or sensitive content. A matching CLI acknowledgement and HTTP HEAD check do not verify page contents, redirects or safety. Use a separate browser profile without credentials: cookies can be shared across ports and the browser may follow redirects. Do not republish links through a proxy or tunnel.
+- Clipboard transfer is owner initiated, not an agent tool. Browser permission and focus checks are client-side safeguards; the server checks owner, session and manual lease. Text sent to the VM is available to guest applications and potentially to the agent after handback. Apps and clipboard managers on either side can retain it. Incoming content is untrusted. Never paste an unreviewed command or share secrets. Screenshots, command results and chat may also contain sensitive material.
+
+## Acceptance checklist before wider distribution
+
+Use a disposable, freshly provisioned guest and synthetic input only. These are **manual release gates**, not results of the offline test suite.
+
+1. Install without any previous binding files. Check wrong session, non-owner and subagent denial. Bind one session, check guest identity, run a browser smoke test and verify screenshot isolation.
+2. In manual mode, round-trip `café` and a second line in an editor. Test a terminal separately with harmless text. Deny browser permission, blur the tab, switch controllers mid-transfer and try read-only mode. Verify no transfer without a gesture and no extra Enter keystroke.
+3. Open, navigate, list and close a guest preview. Confirm loopback-only listening and closure at the socket, not just disappearance from the list. Repeat with takeover, expiry, revocation, unload and restart. Test HTTP failure and CLI interruption. Check for orphan processes.
+4. Revoke during a command. Verify late results are discarded. Restart in manual mode and confirm the choice survives. Rebind; old leases must fail. Uninstall, confirm access is gone and the guest is intact.
+5. Review the exact release tree, license notices, dependency versions and packaging. Distribute only an approved clean source snapshot, never local bindings, private refs, tags, staged installation identities or the working `.git` directory.
+
+Report suspected exposure privately to the operator. Revoke first, stop affected services, rotate exposed credentials and share only redacted diagnostics.

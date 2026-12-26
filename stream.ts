@@ -1,0 +1,58 @@
+import {streamProcess} from './adapter.ts';
+import {guest} from './guest.ts';
+import {control} from './control.ts';
+import {plainText} from './manual.ts';
+export function stream(start=()=>streamProcess(guest)){
+ const child=start();let closed=false,buf='',last=Date.now(),waiting:((value:string)=>void)|undefined;
+ let seq=0,pending:{id:string,finish:(value:string)=>void}|undefined;
+ const lease=control(rows=>send(JSON.stringify(rows)),()=>{
+  pending?.finish('');send('clear');
+ });
+ function send(s:string,transfer=false){
+  if(closed||!child.stdin.writable)return false;
+  // write(false) has still queued the bytes; do not retry an accepted transfer.
+  return child.stdin.write(s+'\n')||transfer;
+ }
+ function close(){
+  if(closed)return;closed=true;clearInterval(timer);pending?.finish('');waiting?.('');waiting=undefined;buf='';
+  child.stdin.end('[]\n');const kill=setTimeout(()=>child.kill('SIGTERM'),800);kill.unref();
+ }
+ const timer=setInterval(()=>{lease.expire();if(Date.now()-last>6500)close()},400);
+ child.on('error',close);child.on('close',close);child.stdin.on('error',close);child.stderr.resume();
+ async function clipboard(key:string,op:'read'|'write'|'copy'|'copyTerminal',text:string){
+  if(closed||!lease.owns(key)||pending||!((op==='read'||op==='copy'||op==='copyTerminal')?text==='':op==='write'&&plainText(text)))return '';
+  const id=({read:'r',write:'w',copy:'c',copyTerminal:'t'}[op])+(++seq);
+  const value=await new Promise<string>(resolve=>{
+   const timeout=setTimeout(()=>pending?.finish(''),2500);
+   pending={id,finish:value=>{clearTimeout(timeout);pending=undefined;resolve(value)}};
+   if(!send(id+':'+Buffer.from(text).toString('base64'),true))close();
+  });
+  if(!value||closed||!lease.owns(key))return '';
+  if(op==='write')return value==='ok'?'ok':'';
+  const decoded=Buffer.from(value,'base64').toString('utf8');
+  return plainText(decoded)&&Buffer.from(decoded).toString('base64')===value?decoded:'';
+ }
+ // Frame and clipboard replies can arrive fragmented, coalesced or out of order.
+ child.stdout.setEncoding('latin1');child.stdout.on('data',chunk=>{
+  if(closed)return;buf+=chunk;
+  let end:number;
+  while((end=buf.indexOf('\n'))!==-1){
+   const line=buf.slice(0,end).replace(/\r$/,'');buf=buf.slice(end+1);
+   const reply=line.length<=21900&&/^([rwct]\d{1,16}):([A-Za-z0-9+/]*={0,2})$/.exec(line);
+   if(reply){if(pending?.id===reply[1])pending.finish(reply[2]);continue}
+   if(!waiting||line.length>3000000||!/^\/9j\/[A-Za-z0-9+/]+=*$/.test(line)){close();return}
+   waiting(line);waiting=undefined;
+  }
+  if(buf.length>3000000)close();
+ });
+ return {get closed(){return closed},close,release:lease.release,owns:lease.owns,clipboard,
+  input:(key:string,body:string)=>{
+   if(closed)return '';
+   if(body==='reset'&&lease.owns(key))pending?.finish('');
+   return lease.request(key,body);
+  },
+  frame:async()=>{
+   if(closed||waiting)return '';
+   last=Date.now();return new Promise<string>(resolve=>{waiting=resolve;if(!send('f'))close()});
+  }};
+}

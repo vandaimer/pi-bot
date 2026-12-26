@@ -1,0 +1,46 @@
+# Local settings and credentials
+operator.json*
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+*.local
+*.log
+*.sqlite*
+*.bak
+*.patch
+*.bundle
+# VM assets, captures and private notes
+*.qcow2
+*.iso
+*.xml
+*.ppm
+*.png
+*.webp
+*.jpg
+*.mp4
+*.webm
+HANDOFF.md
+backups/
+private/
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+space-pin.json*
+space-consent.json*
+engine.json*
+*.password
+*.token
+*.secret
+*.tmp
+shot-*/
+__pycache__/
+.local/
+
+# Reviewed, synthetic screenshots for the installation guide
+!docs/images/picker.png
+!docs/images/authorize.png

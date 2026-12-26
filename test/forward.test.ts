@@ -1,0 +1,109 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {setTimeout as delay} from 'node:timers/promises';
+import {allowed,forwardPlan,confirmed,previews,checkHttp} from '../forward.ts';
+function fixture(ready=true){
+ let count=0,stops=0;
+ function start(){count++;const end=Promise.withResolvers<void>();let done=false;
+  return {ready:Promise.resolve(ready),ended:end.promise,stop:()=>{if(!done){done=true;stops++;end.resolve()}}};
+ }
+ return {start,get stats(){return [count,stops]}};
+}
+const open={action:'open' as const,port:5173},list={action:'list' as const},close={action:'close' as const,port:5173};
+const status=()=>({state:'enabled'});
+test('no caller-controlled destination, CLI arguments, reserved ports or public flag',()=>{
+ for(const port of [0,22,443,3211,3212,5900,9222,65536,NaN,5173.1,'5173:80' as any]){
+  assert.equal(allowed(port),false);assert.throws(()=>forwardPlan(port,51000,'local:demo'));
+ }
+ assert.deepEqual(forwardPlan(5173,50000,'local:demo').slice(-5),['sb','port-forward','--json','local:demo','5173:50000']);
+ assert.throws(()=>forwardPlan(5173,80,'local:demo'));
+});
+test('strictly check the CLI response; never use an arbitrary URL',()=>{
+ const ok={guest_port:5173,name:'local:demo',local_addr:'127.0.0.1:50000',url:'https://example.invalid'};
+ assert.equal(confirmed(JSON.stringify(ok),5173,50000,'local:demo'),true);
+ for(const patch of [{guest_port:3211},{name:'other'},{local_addr:'0.0.0.0:50000'},{local_addr:'127.0.0.1:50001'}])assert.equal(confirmed(JSON.stringify({...ok,...patch}),5173,50000,'local:demo'),false);
+ assert.equal(confirmed('{',5173,50000,'local:demo'),false);
+});
+test('bound agent only; reuse, list, close, and fail closed on manual control',async t=>{
+ const f=fixture();let state='enabled';const p=previews('owner',()=>({state}),f.start,async()=>true,()=>55001);t.after(p.dispose);
+ assert.equal((await p.run('other',open)).state,'disabled');assert.equal((await p.run('owner',{action:'open'})).state,'unsupported_port');
+ const first=await p.run('owner',open);assert.equal(first.links[0].url,'http://127.0.0.1:55001/');
+ assert.deepEqual(await p.run('owner',open),first);assert.deepEqual((await p.run('owner',list)).links,first.links);
+ assert.equal((await p.run('other',list)).links.length,0);assert.deepEqual(f.stats,[1,0]);
+ assert.equal((await p.run('owner',close)).state,'closed');assert.equal((await p.run('owner',close)).state,'not_open');
+ await p.run('owner',open);state='stopped';assert.equal((await p.run('owner',list)).state,'manual_control');
+ assert.deepEqual(f.stats,[2,2]);assert.equal((await p.run('owner',open)).state,'manual_control');
+});
+test('never issue a link for a failed or non-HTTP endpoint',async t=>{
+ for(const ready of [true,false]){
+  const f=fixture(ready);const p=previews('a',status,f.start,async()=>false);t.after(p.dispose);
+  assert.deepEqual(await p.run('a',open),{state:ready?'http_unavailable':'forward_failed',links:[]});assert.deepEqual(f.stats,[1,1]);
+ }
+});
+test('takeover during HTTP validation drops the link even if control returns',async t=>{
+ const f=fixture(),hold=Promise.withResolvers<boolean>();const p=previews('a',status,f.start,()=>hold.promise);t.after(p.dispose);
+ const promise=p.run('a',open);await Promise.resolve();assert.equal((await p.run('a',open)).state,'opening');p.revoke();hold.resolve(true);
+ assert.equal((await promise).state,'revoked');assert.deepEqual(f.stats,[1,1]);
+});
+test('cap, expiry and plugin unload stop the owned children',async()=>{
+ const f=fixture();const p=previews('a',status,f.start,async()=>true,undefined,50);
+ for(const port of [5173,5174,5175])assert.equal((await p.run('a',{action:'open',port})).state,'ready');
+ assert.equal((await p.run('a',{action:'open',port:5176})).state,'limit');await delay(80);assert.deepEqual(f.stats,[3,3]);
+ await p.run('a',open);p.dispose();assert.deepEqual(f.stats,[4,4]);assert.equal((await p.run('a',open)).state,'unavailable');
+});
+test('real loopback HTTP probe sends HEAD, no cookies and never follows a redirect',async()=>{
+ const seen:string[]=[];const server=createServer((req,res)=>{seen.push(`${req.method} ${req.url} ${req.headers.cookie??'-'}`);res.writeHead(302,{Location:'/never'});res.end()});
+ await new Promise<void>((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+ try{const a=server.address();assert.ok(a&&typeof a!=='string');assert.equal(await checkHttp(a.port,new AbortController().signal),true);assert.deepEqual(seen,['HEAD / -'])}
+ finally{server.close()}
+});
+test('no forwarding without a valid local binding',()=>{
+ for(const ref of ['', 'cloud:demo','local:../demo','local:demo:80']){
+  assert.throws(()=>forwardPlan(5173,50000,ref));
+  assert.equal(confirmed(JSON.stringify({name:ref,guest_port:5173,local_addr:'127.0.0.1:50000'}),5173,50000,ref),false);
+ }
+});
+test('revoked children remain counted and cannot be reused until exit',async t=>{
+ const end=Promise.withResolvers<void>();let stopped=0;
+ const p=previews('a',status,()=>({ready:Promise.resolve(true),ended:end.promise,stop:()=>{stopped++}}),async()=>true);t.after(p.dispose);
+ for(const port of [5173,5174,5175])assert.equal((await p.run('a',{action:'open',port})).state,'ready');
+ assert.equal((await p.run('other',close)).state,'disabled');assert.equal(stopped,0);
+ p.revoke();p.revoke();assert.equal(stopped,3);
+ assert.deepEqual((await p.run('a',list)).links,[]);
+ assert.equal((await p.run('a',open)).state,'closing');
+ assert.equal((await p.run('a',{action:'open',port:5176})).state,'limit');
+ end.resolve();await end.promise;assert.equal((await p.run('a',close)).state,'not_open');
+});
+test('pin loss during reuse revokes all links even if the next check succeeds',async t=>{
+ const f=fixture(),hold=Promise.withResolvers<boolean>();let valid=true,recheck=false;
+ const p=previews('a',()=>{if(!valid)throw Error();return status()},f.start,()=>recheck?hold.promise:Promise.resolve(true));t.after(p.dispose);
+ await p.run('a',open);await p.run('a',{action:'open',port:5174});
+ recheck=true;const pending=p.run('a',open);valid=false;hold.resolve(true);
+ assert.deepEqual(await pending,{state:'revoked',links:[]});valid=true;
+ assert.deepEqual((await p.run('a',list)).links,[]);assert.deepEqual(f.stats,[2,2]);
+});
+test('watchdog catches idle pin loss and pending CLI confirmation cannot restore access',async t=>{
+ t.mock.timers.enable({apis:['setInterval']});
+ const ready=Promise.withResolvers<boolean>(),f=fixture();let valid=true;
+ const p=previews('a',()=>({state:valid?'enabled':'unavailable'}),()=>({...f.start(),ready:ready.promise}),async()=>true);t.after(p.dispose);
+ const pending=p.run('a',open);valid=false;t.mock.timers.tick(1001);valid=true;ready.resolve(true);
+ assert.deepEqual(await pending,{state:'revoked',links:[]});assert.deepEqual(f.stats,[1,1]);
+});
+test('an expired preview cannot be listed while its timer is delayed',async t=>{
+ t.mock.timers.enable({apis:['Date']});
+ const f=fixture(),p=previews('a',status,f.start,async()=>true);t.after(p.dispose);
+ const {links}=await p.run('a',open);t.mock.timers.setTime(Date.parse(links[0].expiresAt));
+ assert.deepEqual((await p.run('a',list)).links,[]);assert.deepEqual(f.stats,[1,1]);
+});
+test('an exited tunnel cannot return a late URL or remove a replacement',async t=>{
+ const exit=Promise.withResolvers<void>(),late=Promise.withResolvers<boolean>();
+ let local=51000;
+ const p=previews('a',status,(_guest,port)=>({ready:Promise.resolve(true),ended:port===51000?exit.promise:new Promise<void>(()=>{}),stop(){}}),
+  port=>port===51000?late.promise:Promise.resolve(true),()=>local++);t.after(p.dispose);
+ const pending=p.run('a',open);await Promise.resolve();exit.resolve();await exit.promise;
+ const replacement=await p.run('a',open);late.resolve(true);
+ assert.deepEqual(await pending,{state:'revoked',links:[]});
+ assert.equal(replacement.links[0].url,'http://127.0.0.1:51001/');
+ assert.deepEqual((await p.run('a',list)).links,replacement.links);
+});

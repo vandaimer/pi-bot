@@ -1,0 +1,99 @@
+# PiBot Space
+
+Work with your Pi Roam agent on a local Ubuntu desktop. Keep the conversation on the left and the live desktop on the right, take over the mouse and keyboard, then hand control back to the agent.
+
+PiBot connects **one private Pi Roam session to one existing Cua Space**. Nothing is connected until you authorize it. Designed for a single owner on Linux, PiBot neither provisions VMs nor isolates their network traffic.
+
+## First connection
+
+Open **PiBot** from Home, select a running Space and review the permission request. PiBot creates the private session for you. The screenshots below use a simulated Space named `demo`.
+
+| Choose the computer | Review access |
+| --- | --- |
+| ![PiBot listing a local Linux Space named demo](docs/images/picker.png) | ![The owner reviews persistent permissions before connecting](docs/images/authorize.png) |
+
+## Requirements
+
+| Where | What you need |
+| --- | --- |
+| Pi server | Linux, Node.js 26.15.1 or later, Pi Roam 1.12 with a model provider, GNU `timeout` |
+| Cua | A trusted CLI at `~/.local/bin/cua-spaces` and a running local QEMU Space. Tested layout: Cua Spaces 0.35.6. |
+| Guest | Ubuntu 24.04 with X11, `/home/cua`, Bash, GNU `timeout`, Python 3, PyGObject, GDK/GTK 3, JPEG support and XTest |
+
+Use a dedicated Linux account. The Pi server and Cua must see the same `~/.cua/sandboxes/NAME.json` **and** `~/.cua/vmm/qemu/NAME/`. A separate Pi data directory does not isolate your Linux account. Start with a disposable VM without credentials or personal folders. Never attach two controllers to the same Space.
+
+Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s default tools and permissions: do not grant it Work on the host, access to personal files, or administrative tools. A private session does not disable other tools.
+
+## Install from source
+
+The `main` branch is a development preview of 0.2.0, not a tagged release. The full installation and task workflow with a real Space is still being validated.
+
+1. On the Pi server, clone the repository into a permanent folder: `git clone https://github.com/vandaimer/pi-bot.git`. Alternatively, download the source ZIP from **Code → Download ZIP** and extract it.
+2. Review the source and keep the folder in place while the plugin is installed.
+3. In Pi Roam, open **Plugins → Add plugin**. Enter the full path of the source folder containing `plugin.json`, select **Look up**, verify **PiBot Space 0.2.0**, then select **Install**.
+4. Open **PiBot** from Home or Switch app. Choose the running Space. Review the persistent shell, desktop and preview grant, then select **Authorize and connect**. No session ID or restart is required.
+5. Confirm that only the owner can message the new session. Check for a live desktop, then try the prompt below. If a check fails, stop and see [Troubleshooting](#troubleshooting).
+
+## Try it
+
+> Use only PiBot tools. Check the Space status and tell me the guest hostname, user and working directory. If connected, create a small, non-sensitive checklist app inside the VM, serve it on port 5173 and give me its local preview link. If the Space is unavailable, stop.
+
+Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
+
+## Optional operator checks
+
+From the reviewed source folder on the Pi server, run `node --test --test-timeout=5000 test/*.test.ts` and `pi-roam plugin check .` before installation. `node scripts/setup.ts doctor local:NAME` checks prerequisites without executing Cua. Replace NAME with the local Space name. This is a support tool, not a required setup step.
+
+Setup stores the binding outside the project under `~/.local/share/pibot/space-v1/`. Never commit or share it. There is no automatic migration from older installations. Never install two controllers for the same guest. For an upgrade, stop work, revoke the old grant and disable the old controller first. Keep the source folder in place while installed.
+
+## Workspace
+
+The left side uses Pi Roam’s native session frame, including its composer and session views. The desktop is on the right. Drag the divider or use the arrow keys to resize; double-click to reset. Choose **Chat** (chat only), **Split** (both) or **Desktop** (desktop only). The view is remembered. Hiding the desktop stops this view’s frame requests; it does not pause the agent or return manual control. Open the PiBot menu to see the current agent and linked Space. Narrow screens stack the desktop above the conversation. Compatibility with individual extensions must be tested separately.
+
+## Owner controls
+
+Open PiBot Space in the bound session. Looking does not stop the agent. Take over to block new agent operations and request cancellation of active work and local previews. Wait until idle, then click the desktop to focus. The manual choice persists across reloads. Returning control explicitly restores access. A read-only PNG fallback does not support input or clipboard.
+
+**Text clipboard:** use the manual panel in a focused, secure browser context (localhost or HTTPS). Allow clipboard access only for a trusted Pi origin.
+
+- Computer → VM: copy locally, click the guest field and press Ctrl+V. The browser's paste gesture supplies the text directly, without polling. The panel sets the guest selection before sending the paste shortcut.
+- VM → computer: select text and press Ctrl+C in the guest, then paste locally. Receiving replaces the local clipboard. If browser permission is denied, use the offered **Get text from Space** fallback.
+- In a Linux terminal use Ctrl+Shift+C and Ctrl+Shift+V. Pasting a newline into a terminal can execute commands.
+
+Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission denial, focus loss or a changed controller may interrupt a transfer. Never send secrets. Check the destination before pasting, especially at a shell prompt. See the retention limits in [SECURITY.md](SECURITY.md).
+
+## Agent operations
+
+- `status` checks the binding without running a guest command. `screen` captures a PNG.
+- `act({command:"pwd",seconds:30})` runs Bash over stdin in the guest. Default timeout 30 s, maximum 120 s; combined output cap 128 KiB. Check the exit code. Do not replay interrupted writes.
+- Start a non-sensitive HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `forward.ts`). Only use the loopback URL from a `ready` response. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
+
+## Troubleshooting
+
+Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. It checks executable presence and binding state without running the CLI or changing permissions. With `local:NAME` it also checks the named Space metadata. Exit codes: 0 checks passed, 1 check failed, 2 invalid arguments.
+
+- **No Spaces listed**: confirm the VM is running under the same Linux account as Pi. A metadata file without the QEMU runtime folder is not enough.
+- **Selection expired**: the connection request is valid for five minutes and one attempt. Refresh the list, check the selected VM and authorize again.
+- **Session not connected** after setup: verify the session and restart of the intended Pi instance. Other sessions must remain disabled. Never bind a second session to work around this.
+- **Space unavailable**: verify that the original Space is running under the same account. If it was replaced, stop and investigate. Do not edit the metadata or pin files.
+- **Partial or stale binding**: if a grant was interrupted, an existing consent file can prevent retries. Verify which account and installation own it. Follow the revocation steps below before any new grant.
+- **No desktop input**: wait for takeover to finish and focus the desktop. A PNG preview is view-only. Check X11 and guest dependencies separately.
+
+## Upgrading
+
+Keep the previous reviewed source and version for rollback. Stop work, take over, revoke and verify denial before removing the old plugin. A legacy installation must be revoked with its own controls; the app checks for legacy files in this account but cannot revoke a legacy grant. Never run two controllers. Install from a new stable folder, review permissions and grant access again only when ready. To roll back, repeat this sequence with the previous trusted version. Never restore copied consent files.
+
+## Revoke or remove
+
+Take over first if possible. In PiBot, select **Disconnect → Revoke access**. This retains the conversation and VM. If the interface is unavailable, from the same source folder and account run `node scripts/setup.ts revoke` to remove the binding. Check that the old session cannot act and preview URLs stop responding. After command-line revocation, restart the affected Pi instance before reconnecting. For full removal instead:
+
+```sh
+node scripts/setup.ts uninstall
+pi-roam plugin remove "$PWD"
+```
+
+This does not delete the VM, guest jobs, logs, older installations or unrelated files. Review them separately. If a link or job remains active, stop the affected service or VM as its owner before proceeding.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Pi Roam, Cua and OS dependencies are separate software under their respective terms. No VM, CLI or OS image is bundled.
