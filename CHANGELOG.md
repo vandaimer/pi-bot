@@ -1,6 +1,11 @@
 # PiBot Space
 
-## [0.2.0] — unreleased
+## [0.2.1] — development preview
+
+- Show **How to create a Space** in the picker, even when no compatible VM is running. The guide explains how to create a separate VM using Cua without deleting an existing Space.
+- Document direct installation from GitHub and how to switch Spaces.
+
+## [0.2.0] — initial preview
 
 - Connect one private Pi Roam session to an existing local Cua Linux Space with explicit, revocable owner consent.
 - Use Chat, Split or Desktop views with a resizable divider and saved layout preferences.

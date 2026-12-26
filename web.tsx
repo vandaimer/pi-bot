@@ -34,7 +34,7 @@ function Computer(){
  return me?.kind==='person'&&me.owner?<Workspace/>:<p>Only the owner of this Pi can open PiBot.</p>;
 }
 const help:Record<string,string>={
- empty:'No local Spaces are running. Start an Ubuntu Space with an X11 desktop in Cua, then refresh the list.',
+ empty:'No compatible Spaces found. Start an existing Space or create a new one in Cua, then refresh this list.',
  runtime:'Space metadata found, but the VM files are missing. Check the QEMU runtime directory and use the Linux account that runs Cua.',
  setup:'Unable to verify Cua Spaces or account permissions. Check your local Cua installation.',
  existing:'This computer already has a binding. Review or revoke it before connecting another Space.',
@@ -159,8 +159,18 @@ function Workspace(){
     <p>Use a VM without credentials, personal folders or another controller. A private session does not restrict other Pi tools.</p>
     <div className={styles.actions}><button disabled={busy} onClick={()=>choose(undefined)}>Back</button><button className={styles.primary} disabled={busy} onClick={()=>void connect()}>{busy?'Connecting…':'Authorize and connect'}</button></div>
    </>:<>
-    <p role="status">{hold.kind==='failed'||hold.kind==='unavailable'?'PiBot service unavailable.':!info?'Looking for Spaces…':help[info.state]??'Select a running Space to start a private chat beside its desktop. You can take control at any time.'}</p>
+    <p role="status">{hold.kind==='failed'||hold.kind==='unavailable'?'PiBot service unavailable.':!info?'Looking for Spaces…':help[info.state]??'Select a running Space below, or create a new one in Cua and refresh the list.'}</p>
     {info?.spaces.map(item=><button key={item.ref} className={styles.row} onClick={()=>choose(item)}><i className={styles.dot}/><strong>{item.ref.slice(6)}</strong><span>Linux · Running</span><svg width="16" height="16" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M6 3l5 5-5 5"/></svg></button>)}
+    {(info?.state==='choose'||info?.state==='empty')&&<details className={styles.createHelp}>
+     <summary>How to create a Space</summary>
+     <p>Create a separate Ubuntu desktop in Cua. Your existing Spaces stay intact.</p>
+     <ol>
+      <li>On the Pi server, open a terminal as the Linux user who runs Pi Roam.</li>
+      <li>Choose an unused name in place of <code>my-space</code> and run this Cua command:</li>
+     </ol>
+     <code className={styles.example} dir="ltr">~/.local/bin/cua-spaces --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop</code>
+     <p>Once the desktop is ready, select <strong>Refresh list</strong> here. Connecting requires your approval.</p>
+    </details>}
     <button className={styles.refresh} disabled={!api||!info} onClick={()=>{setInfo(undefined);refresh(n=>n+1)}}>Refresh list</button>
    </>}
   </section></div>}

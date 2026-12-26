@@ -74,3 +74,11 @@
 .modeText {margin-left:4px}
 @media (max-width:760px){.modeText,.head .machine{display:none}}
 @media (max-width:530px){.head {height:auto;padding:8px;flex-wrap:wrap;gap:6px}.head .disconnect {font-size:12px;padding:7px}.head .mark {display:none}.agents summary{padding:3px;gap:3px}}
+
+.createHelp {margin-top:16px;font-size:14px;line-height:1.55}
+.createHelp summary {cursor:pointer;font-weight:500;padding:6px 0}
+.createHelp summary:focus-visible {outline:2px solid var(--semantic-color-focus-ring);outline-offset:3px}
+.createHelp ol {margin:8px 0;padding-left:22px}
+.createHelp li+li {margin-top:5px}
+.card .createHelp p {margin:8px 0;font-size:14px}
+.example {display:block;padding:12px;border-radius:8px;overflow-wrap:anywhere;user-select:all;font-size:13px;background:var(--soft)}

@@ -24,13 +24,23 @@ Use a dedicated Linux account. The Pi server and Cua must see the same `~/.cua/s
 
 Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s default tools and permissions: do not grant it Work on the host, access to personal files, or administrative tools. A private session does not disable other tools.
 
-## Install from source
+### Use a different Space without deleting your current VM
 
-The `main` branch is a development preview of 0.2.0, not a tagged release. The full installation and task workflow with a real Space is still being validated.
+PiBot lists compatible running Spaces. To use another one, choose **Disconnect → Revoke access** in PiBot. This ends the agent’s access, not the VM. Start another compatible Space in Cua, or expand **How to create a Space** in the picker. For example, with Cua Spaces 0.35.6 installed, run the following on the Pi server under the account that runs Pi Roam. Replace `my-space` with an unused name:
 
-1. On the Pi server, clone the repository into a permanent folder: `git clone https://github.com/vandaimer/pi-bot.git`. Alternatively, download the source ZIP from **Code → Download ZIP** and extract it.
-2. Review the source and keep the folder in place while the plugin is installed.
-3. In Pi Roam, open **Plugins → Add plugin**. Enter the full path of the source folder containing `plugin.json`, select **Look up**, verify **PiBot Space 0.2.0**, then select **Install**.
+```sh
+~/.local/bin/cua-spaces --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop
+```
+
+This creates a new VM and may download an image. When the desktop is ready, select **Refresh list** in PiBot, choose the new Space and review the permission request. PiBot does not run this command for you.
+
+## Install from GitHub
+
+The `main` branch is a development preview of 0.2.1, not a tagged release. The full task workflow with a real Space is still being validated.
+
+1. In Pi Roam, open **Plugins → Add plugin**.
+2. Paste `https://github.com/vandaimer/pi-bot.git` into **Source** and select **Look up**.
+3. Review the source and permissions, verify **PiBot Space 0.2.1** and select **Install**.
 4. Open **PiBot** from Home or Switch app. Choose the running Space. Review the persistent shell, desktop and preview grant, then select **Authorize and connect**. No session ID or restart is required.
 5. Confirm that only the owner can message the new session. Check for a live desktop, then try the prompt below. If a check fails, stop and see [Troubleshooting](#troubleshooting).
 
@@ -39,6 +49,8 @@ The `main` branch is a development preview of 0.2.0, not a tagged release. The f
 > Use only PiBot tools. Check the Space status and tell me the guest hostname, user and working directory. If connected, create a small, non-sensitive checklist app inside the VM, serve it on port 5173 and give me its local preview link. If the Space is unavailable, stop.
 
 Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
+
+Alternatively, clone the repository or extract the source ZIP into a permanent folder on the Pi server. Enter the full path of the folder containing `plugin.json` as the source in step 2. Keep the folder in place while the plugin is installed.
 
 ## Optional operator checks
 
@@ -85,7 +97,7 @@ Keep the previous reviewed source and version for rollback. Stop work, take over
 
 ## Revoke or remove
 
-Take over first if possible. In PiBot, select **Disconnect → Revoke access**. This retains the conversation and VM. If the interface is unavailable, from the same source folder and account run `node scripts/setup.ts revoke` to remove the binding. Check that the old session cannot act and preview URLs stop responding. After command-line revocation, restart the affected Pi instance before reconnecting. For full removal instead:
+Take over first if possible. In PiBot, select **Disconnect → Revoke access**. This retains the conversation and VM. For a GitHub installation, revoke access before removing the plugin through **Plugins**. Removing the plugin alone does not revoke a binding. If the interface is unavailable, run `node scripts/setup.ts revoke` from a reviewed copy of the source under the same Linux account and home directory as the Pi server. Check that the old session cannot act and preview URLs stop responding. After command-line revocation, restart the affected Pi instance before reconnecting. For a local folder installation, run the following from the installed source folder to remove the binding directory and plugin:
 
 ```sh
 node scripts/setup.ts uninstall
