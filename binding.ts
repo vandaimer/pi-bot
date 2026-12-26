@@ -15,11 +15,14 @@ export function fingerprint(m:Record<string,unknown>,ref:string){
     typeof m.create_id!=='string'||!m.create_id.trim()||!(typeof m.created_at==='string'?m.created_at.trim():typeof m.created_at==='number'&&Number.isFinite(m.created_at)&&m.created_at>0))return '';
  return createHash('sha256').update(JSON.stringify([m.name,m.create_id,m.created_at])).digest('hex');
 }
-export function identity(stateDir:string,ref:string){
+export function metadata(stateDir:string,ref:string):Record<string,unknown>{
  if(!validRef(ref))throw Error('Invalid Space');
  const file=join(stateDir,ref.slice(6)+'.json');
  if(!lstatSync(file).isFile())throw Error('Invalid metadata');
- return fingerprint(JSON.parse(readFileSync(file,'utf8')),ref);
+ return JSON.parse(readFileSync(file,'utf8'));
+}
+export function identity(stateDir:string,ref:string){
+ return fingerprint(metadata(stateDir,ref),ref);
 }
 export function privateRoot(root:string){
  const info=lstatSync(root);

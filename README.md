@@ -26,7 +26,7 @@ Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s def
 
 ### Use a different Space without deleting your current VM
 
-PiBot lists compatible running Spaces. To use another one, choose **Disconnect → Revoke access** in PiBot. This ends the agent’s access, not the VM. Start another compatible Space in Cua, or expand **How to create a Space** in the picker. For example, with Cua Spaces 0.35.6 installed, run the following on the Pi server under the account that runs Pi Roam. Replace `my-space` with an unused name:
+PiBot lists compatible local Spaces. Only running Spaces with accessible VM files can be selected. To use another one, choose **Disconnect → Revoke access** in PiBot. This ends the agent’s access, not the VM. Start another compatible Space in Cua, or expand **How to create a Space** in the picker. For example, with Cua Spaces 0.35.6 installed, run the following on the Pi server under the account that runs Pi Roam. Replace `my-space` with an unused name:
 
 ```sh
 ~/.local/bin/cua-spaces --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop
@@ -84,6 +84,9 @@ Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission de
 
 Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. It checks executable presence and binding state without running the CLI or changing permissions. With `local:NAME` it also checks the named Space metadata. Exit codes: 0 checks passed, 1 check failed, 2 invalid arguments.
 
+- **Creating / Starting**: PiBot checks again every five seconds while the picker is visible and Cua reports one of these states. If Cua has not written the local VM metadata yet, the Space may not appear until you select **Refresh list** after creation.
+- **Stopped**: start the VM in Cua, then refresh. PiBot does not start it automatically.
+- **VM files unavailable**: PiBot found the registration but cannot access the QEMU directory. Verify the Linux account, home directory and runtime permissions on the Pi server.
 - **No Spaces listed**: confirm the VM is running under the same Linux account as Pi. A metadata file without the QEMU runtime folder is not enough.
 - **Selection expired**: the connection request is valid for five minutes and one attempt. Refresh the list, check the selected VM and authorize again.
 - **Session not connected** after setup: verify the session and restart of the intended Pi instance. Other sessions must remain disabled. Never bind a second session to work around this.

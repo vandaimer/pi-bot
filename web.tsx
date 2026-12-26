@@ -33,9 +33,16 @@ function Computer(){
  const me=useMe();
  return me?.kind==='person'&&me.owner?<Workspace/>:<p>Only the owner of this Pi can open PiBot.</p>;
 }
+const spaceIssues={
+ creating:['Creating','Waiting for Cua to finish creating this VM.'],
+ starting:['Starting','Waiting for Cua to report this Space as running.'],
+ stopped:['Stopped','Start this Space in Cua, then refresh the list.'],
+ runtime:['VM files unavailable','Pi Roam can see the registration but cannot access the QEMU folder. Check the Linux account, home directory and permissions.'],
+ unknown:['Not ready','Check this Space in Cua. PiBot cannot verify its state or identity yet.']
+};
 const help:Record<string,string>={
  empty:'No compatible Spaces found. Start an existing Space or create a new one in Cua, then refresh this list.',
- runtime:'Space metadata found, but the VM files are missing. Check the QEMU runtime directory and use the Linux account that runs Cua.',
+ waiting:'Spaces found, but none are ready to connect. Check the status below.',
  setup:'Unable to verify Cua Spaces or account permissions. Check your local Cua installation.',
  existing:'This computer already has a binding. Review or revoke it before connecting another Space.',
  unavailable:'Unable to verify the original Space. Check that it is running. If you recreated the VM, do not reuse the previous binding.',
@@ -114,6 +121,14 @@ function Workspace(){
   void overlap(ctx=>api.plain.inspect({},ctx)).then(r=>{if(!stale)setInfo(r.kind==='done'?r.value:{state:'failed',spaces:[]})},()=>{if(!stale)setInfo({state:'failed',spaces:[]})});
   return ()=>{stale=true};
  },[api,overlap,reload]);
+ const watching=!target&&!busy&&!confirm&&info?.unavailable?.some(item=>item.reason==='creating'||item.reason==='starting');
+ useEffect(()=>{
+  if(!watching||!api)return;
+  const timer=setTimeout(()=>{if(!document.hidden)refresh(n=>n+1)},5000);
+  const visible=()=>{if(!document.hidden)refresh(n=>n+1)};
+  document.addEventListener('visibilitychange',visible);
+  return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',visible)};
+ },[watching,api,info]);
  async function disconnect(){
   const session=info?.session,generation=info?.generation;
   if(!api||!session||!generation||!confirm||busy)return;
@@ -161,7 +176,12 @@ function Workspace(){
    </>:<>
     <p role="status">{hold.kind==='failed'||hold.kind==='unavailable'?'PiBot service unavailable.':!info?'Looking for Spaces…':help[info.state]??'Select a running Space below, or create a new one in Cua and refresh the list.'}</p>
     {info?.spaces.map(item=><button key={item.ref} className={styles.row} onClick={()=>choose(item)}><i className={styles.dot}/><strong>{item.ref.slice(6)}</strong><span>Linux · Running</span><svg width="16" height="16" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M6 3l5 5-5 5"/></svg></button>)}
-    {(info?.state==='choose'||info?.state==='empty')&&<details className={styles.createHelp}>
+    {info?.unavailable?.map(({ref,reason})=><div key={ref} className={styles.issue}>
+     <div><strong>{ref.slice(6)}</strong><span>{spaceIssues[reason][0]}</span></div>
+     <p>{spaceIssues[reason][1]}</p>
+    </div>)}
+    {watching&&<small>Checking again every 5 seconds</small>}
+    {(info?.state==='choose'||info?.state==='empty'||info?.state==='waiting')&&<details className={styles.createHelp}>
      <summary>How to create a Space</summary>
      <p>Create a separate Ubuntu desktop in Cua. Your existing Spaces stay intact.</p>
      <ol>

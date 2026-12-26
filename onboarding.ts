@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {accessSync,constants,lstatSync,mkdirSync,readdirSync,statSync,unlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {identity,paths,privateRoot,readBinding,validRef,validSession} from './binding.ts';
+import {metadata,fingerprint,identity,paths,privateRoot,readBinding,validRef,validSession} from './binding.ts';
 
 // Keep CLI setup and owner UI on the same exclusive, consent-first commit path.
 export function grantAccess(session:string,ref:string,config=paths(),expected?:string){
@@ -23,7 +23,8 @@ function exists(file:string){
 }
 export function qemuFolder(stateDir:string,ref:string){
  if(!validRef(ref))return false;
- try{return statSync(join(stateDir,'..','vmm','qemu',ref.slice(6))).isDirectory()}catch{return false}
+ const path=join(stateDir,'..','vmm','qemu',ref.slice(6));
+ try{accessSync(path,constants.R_OK|constants.X_OK);return statSync(path).isDirectory()}catch{return false}
 }
 export function onboarding(config=paths(),now=Date.now){
  const {root,cliPath,stateDir}=config;
@@ -34,28 +35,34 @@ export function onboarding(config=paths(),now=Date.now){
    if(['space-pin.json','space-consent.json'].some(f=>exists(join(root,f))||exists(join(root,'..',f))))return {state:'existing',spaces};
    if(!statSync(cliPath).isFile())throw Error();accessSync(cliPath,constants.X_OK);
   }catch{return {state:'setup',spaces}}
-  let missing=false;
+  const unavailable:{ref:string,reason:'creating'|'starting'|'stopped'|'runtime'|'unknown'}[]=[];
   try{
    for(const name of readdirSync(stateDir).sort()){
     if(!name.endsWith('.json'))continue;
     const ref='local:'+name.slice(0,-5);if(!validRef(ref))continue;
     try{
-     const hash=identity(stateDir,ref);if(!hash)continue;
-     if(!qemuFolder(stateDir,ref)){missing=true;continue}
+     const m=metadata(stateDir,ref);
+     if(m.name!==ref.slice(6)||m.runtime_type!=='qemu'||m.os_type!=='linux'||m.host!=='127.0.0.1')continue;
+     const hash=fingerprint(m,ref);
+     if(!hash){
+      const reason=m.status==='creating'?'creating':m.status==='starting'||m.status==='booting'?'starting':m.status==='stopped'||m.status==='offline'?'stopped':'unknown';
+      unavailable.push({ref,reason});continue;
+     }
+     if(!qemuFolder(stateDir,ref)){unavailable.push({ref,reason:'runtime'});continue}
      spaces.push({ref,hash});
     }catch{/* skip unreadable, invalid or linked metadata */}
    }
-  }catch{return {state:'empty',spaces}}
-  return {state:spaces.length?'choose':missing?'runtime':'empty',spaces};
+  }catch(e){return {state:(e as NodeJS.ErrnoException).code==='ENOENT'?'empty':'setup',spaces}}
+  return {state:spaces.length?'choose':unavailable.length?'waiting':'empty',spaces,unavailable};
  }
  // A choice is valid only for this process and this exact VM. Authorization
  // consumes the entire set, including choices displayed by another open tab.
  const offers=new Map<string,{hash:string,ticket:string,expires:number}>();
  function list(){
-  const {state,spaces}=discover();
+  const {state,spaces,unavailable}=discover();
   const available=new Set(spaces.map(x=>x.ref));
   for(const key of offers.keys())if(!available.has(key))offers.delete(key);
-  return {state,spaces:spaces.map(({ref,hash})=>{
+  return {state,unavailable:unavailable??[],spaces:spaces.map(({ref,hash})=>{
    let offer=offers.get(ref);
    if(!offer||offer.hash!==hash||offer.expires<=now()){
     offer={hash,ticket:randomUUID(),expires:now()+300_000};offers.set(ref,offer);

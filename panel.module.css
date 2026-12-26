@@ -82,3 +82,8 @@
 .createHelp li+li {margin-top:5px}
 .card .createHelp p {margin:8px 0;font-size:14px}
 .example {display:block;padding:12px;border-radius:8px;overflow-wrap:anywhere;user-select:all;font-size:13px;background:var(--soft)}
+
+.issue {padding:14px 16px;margin:10px 0;border:1px dashed var(--edge);border-radius:9px;overflow-wrap:anywhere}
+.issue div {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.issue span {font:var(--semantic-typography-ui-secondary);color:var(--semantic-color-text-secondary)}
+.card .issue p {font-size:13px;margin:5px 0 0}

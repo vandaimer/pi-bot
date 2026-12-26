@@ -150,7 +150,7 @@ import {onboarding} from '../onboarding.ts';
 test('app requires real runtime folder, fresh candidate, explicit grant and one session; revocation checks generation',async t=>{
  const {home,config,metadata,root,run}=fixture(t),wizard=onboarding(config);
  const dir=join(home,'.cua/vmm/qemu/demo');rmSync(dir,{recursive:true});
- assert.equal(wizard.list().state,'runtime');assert.match(run(1,'doctor',ref),/FAIL: Local QEMU/);
+ assert.deepEqual(wizard.list(),{state:'waiting',spaces:[],unavailable:[{ref,reason:'runtime'}]});assert.match(run(1,'doctor',ref),/FAIL: Local QEMU/);
  mkdirSync(dir);const {ticket}=wizard.list().spaces[0];let made=0;
  const create=async()=>{made++;return session};
  assert.equal(await wizard.connect(ref,ticket,false,create),'');assert.equal(made,0);
@@ -198,4 +198,27 @@ test('connection choices expire, cannot be replayed after revocation and never e
 test('an incomplete pin is not repaired by silently granting fresh consent',t=>{
  const {root,consent,pin,bind}=fixture(t);mkdirSync(root,{mode:0o700,recursive:true});
  writeFileSync(pin,'old',{mode:0o600});bind(1);assert.equal(readFileSync(pin,'utf8'),'old');assert.equal(existsSync(consent),false);
+});
+
+test('picker shows local VM issues alongside working Spaces without issuing tickets for unavailable entries',async t=>{
+ const {config,metadata,root}=fixture(t),wizard=onboarding(config);
+ const write=(name:string,status:string,extra={})=>writeFileSync(join(config.stateDir,name+'.json'),JSON.stringify({...meta,name,status,...extra}));
+ write('new','creating');write('boot','starting');write('down','stopped');write('missing','running');write('other','unrecognized');
+ write('remote','running',{host:'example.invalid'});write('container','starting',{runtime_type:'runc'});
+ symlinkSync(metadata,join(config.stateDir,'link.json'));
+ const list=wizard.list();assert.equal(list.state,'choose');assert.deepEqual(list.spaces.map(x=>x.ref),[ref]);
+ assert.deepEqual(list.unavailable.map(x=>[x.ref,x.reason]),[['local:boot','starting'],['local:down','stopped'],['local:missing','runtime'],['local:new','creating'],['local:other','unknown']]);
+ for(const row of list.unavailable){
+  assert.deepEqual(Object.keys(row).sort(),['reason','ref']);
+  assert.equal(await wizard.connect(row.ref,list.spaces[0].ticket,true,async()=>assert.fail()),'');
+ }
+ assert.equal(existsSync(root),false);assert.ok(!JSON.stringify(list).includes(meta.token));
+ mkdirSync(join(config.stateDir,'..','vmm/qemu/new'));write('new','running');
+ assert.ok(wizard.list().spaces.some(x=>x.ref==='local:new'));
+});
+test('a Space that stops after listing loses its offer and cannot be selected until refreshed',async t=>{
+ const {config,metadata}=fixture(t),wizard=onboarding(config),old=wizard.list().spaces[0];
+ writeFileSync(metadata,JSON.stringify({...meta,status:'stopped'}));assert.equal(wizard.list().spaces.length,0);
+ writeFileSync(metadata,JSON.stringify(meta));assert.equal(await wizard.connect(ref,old.ticket,true,async()=>assert.fail()),'');
+ assert.notEqual(wizard.list().spaces[0].ticket,old.ticket);
 });

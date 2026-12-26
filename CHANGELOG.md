@@ -1,5 +1,9 @@
 # PiBot Space
 
+## Unreleased
+
+- Keep registered local Linux VMs visible when stopped, starting or missing their QEMU files. Show a recovery hint instead of silently skipping the VM. Refresh during reported creation and startup without granting access.
+
 ## [0.2.1] — development preview
 
 - Show **How to create a Space** in the picker, even when no compatible VM is running. The guide explains how to create a separate VM using Cua without deleting an existing Space.
