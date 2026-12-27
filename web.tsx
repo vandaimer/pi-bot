@@ -1,3 +1,4 @@
+import {connectInput,manualLabel} from './input-session.ts';
 import {connection,inspectionFailure} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
 import styles from './panel.module.css';
@@ -262,7 +263,7 @@ function Panel({session}:{session:SessionId}){
  },[held,active,session]);
  const [image,setImage]=useState('loading');
  const human=view.state==='stopped',available=!!held&&(human||view.state==='enabled'),busy=view.activity==='busy';
- const label=hold.kind==='failed'||hold.kind==='unavailable'||view.state==='disconnected'?'Disconnected':!held?'Connecting…':view.state==='disabled'?'Session not connected':view.state==='unavailable'?'Space unavailable':!available?'Connecting…':pending?'Switching control…':human?(busy?'Stopping…':image==='manual'?'You are in control':'PiBot paused · input unavailable'):(busy?'PiBot is working':'PiBot has control');
+ const label=hold.kind==='failed'||hold.kind==='unavailable'||view.state==='disconnected'?'Disconnected':!held?'Connecting…':view.state==='disabled'?'Session not connected':view.state==='unavailable'?'Space unavailable':!available?'Connecting…':pending?'Switching control…':human?(busy?'Stopping…':manualLabel(image)):(busy?'PiBot is working':'PiBot has control');
  const expand=full?'Exit full screen':'Full screen';
  return <div ref={box} className={styles.panel}>
   <div className={styles.bar}>
@@ -298,7 +299,7 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
  const {overlap:capture}=useAction(snap);
  const el=useRef<HTMLDivElement>(null),img=useRef<HTMLImageElement>(null);
  const [signal,setSignal]=useState('loading'),[problem,problemSet]=useState(''),[retry,reconnect]=useState(0);
- useEffect(()=>{report(manual&&channel&&signal==='jpeg'?'manual':signal);return ()=>report('loading')},[report,signal,manual,channel]);
+ useLayoutEffect(()=>{report(manual&&signal==='jpeg'?(channel?'manual':problem?'blocked':'loading'):signal);return ()=>report('loading')},[report,signal,manual,channel,problem]);
  useEffect(()=>{
   if(!link)return;
   let dead=false,timer:ReturnType<typeof setTimeout>,failures=0;
@@ -324,26 +325,25 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
  },[link,read,capture,snap,session,retry,manual]);
  useEffect(()=>{
   problemSet('');channelSet(undefined);if(!link||!manual||signal!=='jpeg')return;
-  let dead=false,key='',detach:(()=>void)|undefined,timer:ReturnType<typeof setInterval>;
-  async function input(body:string){
+  const surface=el.current,picture=img.current;
+  if(!surface||!picture)return;
+  async function input(key:string,body:string){
    if(!link)return '';
    try{const r=await send(ctx=>link.plain.input({session,key,body},ctx));return r.kind==='done'?r.value:''}catch{return ''}
   }
-  function release(){clearInterval(timer);if(!dead)channelSet(undefined);detach?.();detach=undefined;if(key){void input('release');key=''}}
-  function failed(){if(dead)return;release();problemSet('Input disconnected')}
-  void (async()=>{
-   key=await input('claim');if(dead){release();return}
-   if(!key||!el.current||!img.current){failed();return}
+  return connectInput(input,(key,lost)=>{
+   let current=true;
    const remote:Transfer=async (op,text)=>{
-    if(dead||!link||!key)return '';
+    if(!current)return '';
     const result=await transfer(ctx=>link.plain.clipboard({session,key,op,text},ctx));
-    return !dead&&key&&result.kind==='done'?result.value:'';
+    return current&&result.kind==='done'?result.value:'';
    };
-   detach=attach(el.current,img.current,async body=>!!(await input(body)),failed,remote,(message,action)=>{hintSet(message);showFallback(action==='receive')});
+   const detach=attach(surface,picture,async body=>current&&(await input(key,body))===key,lost,remote,(message,action)=>{
+    if(current){hintSet(message);showFallback(action==='receive')}
+   });
    channelSet(()=>remote);
-   timer=setInterval(async()=>{if(!await input('ping'))failed()},1000);
-  })();
-  return()=>{dead=true;release()};
+   return ()=>{current=false;detach();channelSet(undefined);showFallback(false);hintSet('')};
+  },()=>problemSet('Can’t connect the controls. Check for another open PiBot tab, then retry.'));
  },[link,send,transfer,session,manual,signal,retry]);
  const notice=heldState.kind==='failed'||heldState.kind==='unavailable'?'Display service unavailable.':signal==='loading'?'Connecting…':signal==='failed'?'No video from this Space. Check that the VM and its X11 desktop are running.':signal==='preview'?'Last snapshot · input unavailable':signal==='offline'?'Reconnecting…':signal==='png'?'Preview only · reconnecting':problem;
  return <>
