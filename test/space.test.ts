@@ -60,6 +60,31 @@ test('worker registers only main-agent Space tools',async t=>{
  const {record}=await import(url);assert.deepEqual(record.scopes,['main']);
  assert.deepEqual(record.tools.map(tool=>[tool.name.replace('pibot__space__tools__',''),tool.scope]),[['status','main'],['screen','main'],['act','main']]);
  const policy=guard.hooks[0].beforeTool,render=guard.sections[0];
+ await t.test('both prompt paths translate control states into practical guidance',async()=>{
+  record.state='unavailable';
+  for(const prompt of [await render({}),record.settings.instructions]){
+   assert.match(prompt,/person’s language/);
+   assert.match(prompt,/Skip .*internal state names.*raw errors/);
+   assert.match(prompt,/technical details when requested.*never disclose secrets/);
+   assert.match(prompt,/safe alternative.*never to send credentials/);
+   assert.match(prompt,/manual_control.*Return control to PiBot.*Do not retry until asked/);
+   assert.match(prompt,/unavailable: .*running in Cua.*Don’t assume it’s offline/);
+   assert.match(prompt,/busy: .*another task/);
+   assert.match(prompt,/disabled: .*linked chat/);
+  }
+ });
+ await t.test('lost access still gets plain language guidance without private errors',async()=>{
+  record.state='unlinked';
+  for(const prompt of [await render({}),(await policy({name:'bash'})).block]){
+   assert.match(prompt,/choose a Space/);
+   assert.match(prompt,/person’s language/);
+  }
+  record.offline=true;
+  const {block}=await policy({name:'bash'});
+  record.offline=false;
+  assert.match(block,/trying again later.*person’s language/);
+  assert.doesNotMatch(block,/private details/);
+ });
  const blocked=['pi__ports__forwards__open','bash','read','write','edit','pi__control__plugins__off','pibot__space__tools__switch','unknown'];
  for(const state of ['enabled','stopped','unavailable','unknown']){
   record.state=state;
