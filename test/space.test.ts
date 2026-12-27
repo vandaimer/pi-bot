@@ -49,16 +49,21 @@ test('transport errors never include host diagnostics',async()=>{
 });
 test('worker registers only main-agent Space tools',async t=>{
  const {registerHooks}=await import('node:module');
- const stub=`export const agentTool=(_,name)=>name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>record.scopes.push(settings.scope),obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>({forward:x})}:{act:x=>({command:x})}});`;
+ const stub=`export const agentTool=(_,name)=>name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{act:x=>({command:x})}});`;
  const url='data:text/javascript,'+encodeURIComponent(stub);
- const hooks=registerHooks({resolve(specifier,context,next){if(context.parentURL===new URL('../worker.ts',import.meta.url).href)return {url,shortCircuit:true};return next(specifier,context)}});
+ const hooks=registerHooks({resolve(specifier,context,next){if(specifier!=='./preview-ports.ts'&&context.parentURL===new URL('../worker.ts',import.meta.url).href)return {url,shortCircuit:true};return next(specifier,context)}});
  t.after(()=>hooks.deregister());(await import('../worker.ts')).default({},{});
  const {agentState}=await import('../worker.ts');
  assert.deepEqual(agentState({state:'stopped',activity:'idle'}),{state:'manual_control',activity:'idle'});
  for(const state of ['enabled','disabled','unavailable','revoked','busy'])assert.equal(agentState({state}).state,state);
  const {record}=await import(url);assert.deepEqual(record.scopes,['main']);
  assert.deepEqual(record.tools.map(tool=>[tool.name,tool.scope]),[['status','main'],['screen','main'],['act','main']]);
+ assert.match(record.settings.description,/Abra o Google/);
+ assert.match(record.settings.instructions,/visible browser/);
+ assert.match(record.settings.instructions,/SEPARATE act/);
  const act=record.tools[2].execute;
+ assert.match((await act({forward:{action:'open',port:8765}})).hint,/8000/);
+ assert.match((await act({forward:{action:'open',port:8000}})).hint,/HEAD/);
  for(const action of ['open','list','close']){
   const forward=action==='list'?{action}:{action,port:5173};
   assert.deepEqual(await act({forward}),{forward});

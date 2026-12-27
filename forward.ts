@@ -7,11 +7,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {validRef} from './binding.ts';
 import {cliPath,spaceRef,stateDir} from './adapter.ts';
 
-// Only developer HTTP ports, not arbitrary services, desktop endpoints or the Cua daemon.
-export function allowed(port:number){
- return Number.isInteger(port)&&((port>=3000&&port<=3010)||(port>=4173&&port<=4183)||(port>=5173&&port<=5183)||
-  [4000,4200,4321,5000,5500,6006,8000,8080,8081,8888,9000].includes(port));
-}
+import {allowed} from './preview-ports.ts';
+export {allowed};
 const host='127.0.0.1';
 export const ttl=60*60*1000;
 export type Entry={guest:number,url:string,expiresAt:string};

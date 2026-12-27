@@ -32,7 +32,7 @@ const Links=arr(obj({guest:int(),url:str(),expiresAt:str()}));
 export const PreviewResponse=obj({state:str(),links:Links});
 // One agent tool; keep the two wire contracts strict and independent.
 export const Act=obj({command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
-export const ActResult=obj({state:str(),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
+export const ActResult=obj({state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
 export const preview=pibot.remote('space-preview',{
  version:1,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
  methods:{forward:method(PreviewRequest,PreviewResponse)}

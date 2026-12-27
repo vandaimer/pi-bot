@@ -26,7 +26,7 @@ Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s def
 
 ### Use a different Space without deleting your current VM
 
-PiBot lists compatible local Spaces. Only running Spaces with accessible VM files can be selected. To use another one, choose **Disconnect → Revoke access** in PiBot. This ends the agent’s access, not the VM. Start another compatible Space in Cua, or expand **How to create a Space** in the picker. For example, with Cua Spaces 0.35.6 installed, run the following on the Pi server under the account that runs Pi Roam. Replace `my-space` with an unused name:
+PiBot lists compatible local Spaces. Only running Spaces with accessible VM files can be selected. To use another one, choose **Unlink → Revoke access** in PiBot. This ends the agent’s access, not the VM. Start another compatible Space in Cua, or expand **How to create a Space** in the picker. For example, with Cua Spaces 0.35.6 installed, run the following on the Pi server under the account that runs Pi Roam. Replace `my-space` with an unused name:
 
 ```sh
 ~/.local/bin/cua-spaces --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop
@@ -46,6 +46,10 @@ The `main` branch is a development preview of 0.2.1, not a tagged release. The f
 
 ## Try it
 
+Try “Open Google” in the linked chat. Choose **Split** to watch. **VM running** means the local VM process was verified, not that the display is streaming or the agent has control. The desktop toolbar shows who has control. **Unlink** revokes access after confirmation; it is not needed to retry.
+
+For a local app preview, ask PiBot to start the app and give you a link. It should choose a free supported guest port first (e.g. 8000 for Python). `unsupported_port` means the port is outside the preview policy, even if HTTP works inside the VM. See `preview-ports.ts` for the allowed ports.
+
 > Use only PiBot tools. Check the Space status and tell me the guest hostname, user and working directory. If connected, create a small, non-sensitive checklist app inside the VM, serve it on port 5173 and give me its local preview link. If the Space is unavailable, stop.
 
 Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
@@ -64,7 +68,7 @@ The left side uses Pi Roam’s native session frame, including its composer and 
 
 ### Session lifecycle
 
-- **Disconnect → Revoke access** ends the binding without deleting the chat or VM. Use this before uninstalling. Pi Roam preserves plugin data, including Global tool switches, across reinstallations.
+- **Unlink → Revoke access** ends the binding without deleting the chat or VM. Use this before uninstalling. Pi Roam preserves plugin data, including Global tool switches, across reinstallations.
 - **Archive** keeps the binding. Restore the session in Pi Roam or disconnect to choose another Space. Archiving is not revocation.
 - **Delete** permanently removes the chat. When PiBot is loaded and receives the deletion event, it closes the matching runtime and clears its binding. The VM is not deleted.
 - **Session not found** can mean the session was deleted while PiBot was absent, or that a different Pi instance shares the same Linux home directory. Check the instance before disconnecting. PiBot never revokes automatically just because a lookup returned no session.
@@ -85,7 +89,7 @@ Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission de
 
 - `status` checks the binding without running a guest command. `screen` captures a PNG.
 - `act({command:"pwd",seconds:30})` runs Bash over stdin in the guest. Default timeout 30 s, maximum 120 s; combined output cap 128 KiB. Check the exit code. Do not replay interrupted writes.
-- Start a non-sensitive HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `forward.ts`). Only use the loopback URL from a `ready` response. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
+- Start a non-sensitive HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `preview-ports.ts`). Only use the loopback URL from a `ready` response. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
 
 ## Troubleshooting
 
@@ -93,7 +97,7 @@ Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. 
 
 - **Creating / Starting**: PiBot checks again every five seconds while the picker is visible and Cua reports one of these states. If Cua has not written the local VM metadata yet, the Space may not appear until you select **Refresh list** after creation.
 - **Stopped**: start the VM in Cua, then refresh. PiBot does not start it automatically.
-- **VM not running**: after a host restart, start or resume the original Space in Cua, then select **Refresh connection** or **Refresh list**. PiBot keeps the binding and manual control setting. It never starts a VM for you.
+- **VM not running**: after a host restart, start or resume the original Space in Cua, then select **Retry connection** or **Refresh list**. PiBot keeps the binding and manual control setting. It never starts a VM for you.
 - **VM status unverified**: check the VM in Cua and verify that the Pi server account can read the VM state and its own QEMU process information in `/proc`. A stale registration alone cannot authorize control. Do not edit runtime files to force a match.
 - **Running**: the local QEMU process was verified. The guest desktop may still be starting.
 - **VM files unavailable**: PiBot found the registration but cannot access the QEMU directory. Verify the Linux account, home directory and runtime permissions on the Pi server.
@@ -110,7 +114,7 @@ Keep the previous reviewed source and version for rollback. Stop work, take over
 
 ## Revoke or remove
 
-Take over first if possible. In PiBot, select **Disconnect → Revoke access**. This retains the conversation and VM. For a GitHub installation, revoke access before removing the plugin through **Plugins**. Removing the plugin alone does not revoke a binding. If the interface is unavailable, run `node scripts/setup.ts revoke` from a reviewed copy of the source under the same Linux account and home directory as the Pi server. Check that the old session cannot act and preview URLs stop responding. After command-line revocation, restart the affected Pi instance before reconnecting. For a local folder installation, run the following from the installed source folder to remove the binding directory and plugin:
+Take over first if possible. In PiBot, select **Unlink → Revoke access**. This retains the conversation and VM. For a GitHub installation, revoke access before removing the plugin through **Plugins**. Removing the plugin alone does not revoke a binding. If the interface is unavailable, run `node scripts/setup.ts revoke` from a reviewed copy of the source under the same Linux account and home directory as the Pi server. Check that the old session cannot act and preview URLs stop responding. After command-line revocation, restart the affected Pi instance before reconnecting. For a local folder installation, run the following from the installed source folder to remove the binding directory and plugin:
 
 ```sh
 node scripts/setup.ts uninstall

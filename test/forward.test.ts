@@ -107,3 +107,27 @@ test('an exited tunnel cannot return a late URL or remove a replacement',async t
  assert.equal(replacement.links[0].url,'http://127.0.0.1:51001/');
  assert.deepEqual((await p.run('a',list)).links,replacement.links);
 });
+
+test('preview guidance matches enforcement; 8765 is rejected before launch',async()=>{
+ const {portList,previewHint}=await import('../preview-ports.ts');
+ const advertised=new Set<number>();
+ for(const part of portList.split(', ')){
+  const [a,b=a]=part.split('-').map(Number);
+  for(let n=a;n<=b;n++)advertised.add(n);
+ }
+ for(let port=1;port<=65535;port++)assert.equal(allowed(port),advertised.has(port));
+ assert.ok(allowed(8000)&&allowed(5173));assert.match(previewHint('open'),/8000/);
+ assert.match(previewHint('close'),/List previews/);
+ const f=fixture(),p=previews('owner',status,f.start,async()=>true);
+ try{
+  assert.equal((await p.run('owner',{action:'open',port:8765})).state,'unsupported_port');
+  assert.deepEqual(f.stats,[0,0]);
+  assert.equal((await p.run('owner',{action:'open',port:8000})).state,'ready');
+ }finally{p.dispose()}
+});
+test('HTTP failures require a separate guest check, not a port change',async()=>{
+ const {forwardHint}=await import('../preview-ports.ts');
+ assert.match(forwardHint('http_unavailable','open')!,/separate act.*HEAD.*Do not cycle ports/);
+ assert.match(forwardHint('unsupported_port','open')!,/8000/);
+ for(const state of ['manual_control','disabled','revoked','ready'])assert.equal(forwardHint(state,'open'),undefined);
+});

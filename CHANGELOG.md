@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Show verified VM state separately from desktop control and linking, with recovery steps and explicit unlinking.
+- Guide the bound agent to use the visible VM browser for ordinary requests and select supported local HTTP ports before starting previews. Return actionable hints for unsupported ports.
+
 - Check the local QEMU process before offering a Space or granting control and during use. Block stale running registrations after a reboot without deleting consent or changing the saved control mode.
 
 - Recover the Space picker after a confirmed session deletion. Distinguish archived, missing and unverifiable sessions without silently revoking access on lookup failures.

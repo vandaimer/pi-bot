@@ -1,3 +1,4 @@
+import {connection} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
 import styles from './panel.module.css';
 import {attach,exchange,type Transfer} from "./manual.ts";
@@ -47,12 +48,6 @@ const help:Record<string,string>={
  waiting:'Spaces found, but none are ready to connect. Check the status below.',
  setup:'Unable to verify Cua Spaces or account permissions. Check your local Cua installation.',
  existing:'This computer already has a binding. Review or revoke it before connecting another Space.',
- missing:'This Pi instance cannot find the bound session. Check that you opened the right instance. If you deleted the session, disconnect to choose another Space.',
- inactive:spaceIssues.inactive.join('. '),
- runtime:spaceIssues.runtime.join('. '),
- unverified:spaceIssues.unverified.join('. '),
- archived:'Restore the session in Pi Roam and refresh, or disconnect to choose another Space. Your VM is unchanged.',
- unchecked:'PiBot could not verify the session. Refresh to try again, or disconnect to revoke access.',
  unavailable:'Unable to verify the original Space. Check that it is running. If you recreated the VM, do not reuse the previous binding.',
  revokeFailed:'Unable to confirm revocation. Check the binding before continuing.',
  failed:'The selection may have expired or the Space may have changed. Refresh the list before trying again.'
@@ -111,7 +106,8 @@ function Agents({space}:{space?:string}){
    <strong>PiBot</strong><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none"/></svg>
   </summary>
   <section className={styles.agentList} aria-label="Agents"><strong>Agents</strong>
-   <ul><li aria-current="true"><div><b>PiBot</b><span>{space?`Space · ${space}`:'No Space connected'}</span></div><b aria-label="Current agent">✓</b></li></ul>
+   <ul><li aria-current="true"><div><b>PiBot</b><span>{space?`Linked computer · ${space}`:'No linked computer'}</span></div><b aria-label="Current agent">✓</b></li></ul>
+   {space&&<p>Ask PiBot to open a website or work on files. Choose Split to watch, or Take control in the desktop toolbar to pause PiBot.</p>}
   </section>
  </details>;
 }
@@ -141,7 +137,7 @@ function Workspace(){
   void overlap(ctx=>api.plain.inspect({},ctx)).then(r=>{if(!stale)setInfo(r.kind==='done'?r.value:{state:'failed',spaces:[]})},()=>{if(!stale)setInfo({state:'failed',spaces:[]})});
   return ()=>{stale=true};
  },[api,overlap,reload,confirm,busy,target]);
- const recovering=info?.state==='inactive'||info?.state==='runtime'||info?.state==='unverified';
+ const recovering=!!info?.session&&info.state!=='bound';
  const watching=!target&&!busy&&!confirm&&info?.unavailable?.some(item=>item.reason==='creating'||item.reason==='starting');
  useEffect(()=>{
   if(!api||busy||confirm||target)return;
@@ -170,20 +166,24 @@ function Workspace(){
   }catch{setInfo({state:'failed',spaces:[]})}finally{choose(undefined);setBusy(false)}
  }
  const session=info?.state==='bound'&&info.session;
+ const badge=info?.session?connection(info.state):undefined;
  return <main className={styles.app}>
   <header className={styles.head}>
    <Agents space={info?.ref?.slice(6)}/>
-   {info?.ref&&<span className={styles.machine}>{info.ref.slice(6)}</span>}
+   {info?.ref&&<div className={styles.identity}>
+    <span className={styles.machine} title={info.ref.slice(6)}>{info.ref.slice(6)}</span>
+    {badge&&<span role="status" className={styles.badge} data-running={session?'yes':'no'} title={badge.title}><i aria-hidden="true"/> {badge.label}</span>}
+   </div>}
    {session&&!confirm&&<SegmentedControl.Root<Mode> className={styles.modes} density="compact" aria-label="View" value={[mode]} onValueChange={([next])=>{if(next)setMode(next)}}>
     {modes.map(m=><SegmentedControl.Item value={m.id} key={m.id} title={m.title} aria-label={m.label}>
      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round"><path d={m.path}/></svg>
      <span className={styles.modeText}>{m.label}</span>
     </SegmentedControl.Item>)}
    </SegmentedControl.Root>}
-   {info?.session&&!confirm&&<button className={styles.disconnect} onClick={()=>ask(true)}>Disconnect</button>}
+   {info?.session&&!confirm&&<button className={styles.disconnect} onClick={()=>ask(true)} title="Remove the link and revoke access without deleting the VM">Unlink</button>}
   </header>
   {confirm?<div className={styles.start}><section className={styles.card}>
-   <h1>Revoke access?</h1><p>The agent will lose access to this Space and local previews will close. Your chat and VM will stay intact. Processes already running in the VM may continue.</p>
+   <h1>Unlink {info?.ref?.slice(6)}?</h1><p>The agent will lose access to this computer and local previews will close. Your chat and VM will stay intact. Processes already running in the VM may continue.</p>
    <div className={styles.actions}><button disabled={busy} onClick={()=>ask(false)}>Cancel</button><button disabled={busy} onClick={()=>void disconnect()}>{busy?'Revoking…':'Revoke access'}</button></div>
   </section></div>:session?<div className={styles.layout} data-mode={mode} style={{'--share':`${share}%`} as CSSProperties}>
    <div className={styles.chat} hidden={mode==='desktop'}><BoundChat key={session} session={session} recheck={recheck}/></div>
@@ -191,13 +191,18 @@ function Workspace(){
    {mode!=='chat'&&<div className={styles.screen}><Panel key={session} session={session}/></div>}
   </div>:<div className={styles.start}><section className={styles.card}>
    <small><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M2 4h20v13H2z M12 17v4M8 21h8"/></svg> Local computer</small>
-   <h1>{target?'Connect to '+target.ref.slice(6)+'?':info?.state==='archived'?'Session archived':info?.state==='missing'?'Session not found':info?.session?'Connection unavailable':'Choose your Space'}</h1>
+   <h1>{target?'Connect to '+target.ref.slice(6)+'?':badge?.title??(info?'Choose your Space':'Checking connection…')}</h1>
    {target?<>
     <p>PiBot will create a private session. Until you revoke access, its agent can run commands, view the desktop and open local previews on this Space.</p>
     <p>Use a VM without credentials, personal folders or another controller. A private session does not restrict other Pi tools.</p>
     <div className={styles.actions}><button disabled={busy} onClick={()=>choose(undefined)}>Back</button><button className={styles.primary} disabled={busy} onClick={()=>void connect()}>{busy?'Connecting…':'Authorize and connect'}</button></div>
    </>:<>
-    <p role="status">{hold.kind==='failed'||hold.kind==='unavailable'?'PiBot service unavailable.':!info?'Looking for Spaces…':help[info.state]??'Select a running Space below, or create a new one in Cua and refresh the list.'}</p>
+    <p role="status">{hold.kind==='failed'||hold.kind==='unavailable'?'PiBot service unavailable.':!info?'Checking for a linked computer…':badge?.hint??help[info.state]??'Select a running Space below, or create a new one in Cua and refresh the list.'}</p>
+    {badge&&<div className={styles.recovery}>
+     <strong>Still linked to {info?.ref?.slice(6)}</strong>
+     <p>Retrying won’t create a new session or change permissions. Unlink only if you want to revoke access.</p>
+     <small>Checking automatically while this page is visible.</small>
+    </div>}
     {info?.spaces.map(item=><button key={item.ref} className={styles.row} onClick={()=>choose(item)}><i className={styles.dot}/><strong>{item.ref.slice(6)}</strong><span>Linux · Running</span><svg width="16" height="16" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M6 3l5 5-5 5"/></svg></button>)}
     {info?.unavailable?.map(({ref,reason})=><div key={ref} className={styles.issue}>
      <div><strong>{ref.slice(6)}</strong><span>{spaceIssues[reason][0]}</span></div>
@@ -214,7 +219,7 @@ function Workspace(){
      <code className={styles.example} dir="ltr">~/.local/bin/cua-spaces --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop</code>
      <p>Once the desktop is ready, select <strong>Refresh list</strong> here. Connecting requires your approval.</p>
     </details>}
-    <button className={styles.refresh} disabled={!api||!info} onClick={()=>{setInfo(undefined);refresh(n=>n+1)}}>{info?.session?'Refresh connection':'Refresh list'}</button>
+    <button className={badge?styles.primary:styles.refresh} disabled={!api||!info} onClick={()=>{if(!badge)setInfo(undefined);recheck()}}>{info?.session?'Retry connection':'Refresh list'}</button>
    </>}
   </section></div>}
  </main>;
@@ -253,7 +258,7 @@ function Panel({session}:{session:SessionId}){
  },[held,active,session]);
  const [image,setImage]=useState('loading');
  const human=view.state==='stopped',available=!!held&&(human||view.state==='enabled'),busy=view.activity==='busy';
- const label=hold.kind==='failed'||hold.kind==='unavailable'||view.state==='disconnected'?'Disconnected':!held?'Connecting…':view.state==='disabled'?'Session not connected':view.state==='unavailable'?'Space unavailable':!available?'Connecting…':pending?'Switching control…':human?(busy?'Stopping…':image==='manual'?'You are in control':'Agent paused · no input'):(busy?'PiBot is working':'PiBot');
+ const label=hold.kind==='failed'||hold.kind==='unavailable'||view.state==='disconnected'?'Disconnected':!held?'Connecting…':view.state==='disabled'?'Session not connected':view.state==='unavailable'?'Space unavailable':!available?'Connecting…':pending?'Switching control…':human?(busy?'Stopping…':image==='manual'?'You are in control':'PiBot paused · input unavailable'):(busy?'PiBot is working':'PiBot has control');
  const expand=full?'Exit full screen':'Full screen';
  return <div ref={box} className={styles.panel}>
   <div className={styles.bar}>
