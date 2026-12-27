@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {connection} from '../connection.ts';
+import {connection,inspectionFailure} from '../connection.ts';
 
 test('only a verified binding reports a running VM, not a live desktop',()=>{
  assert.equal(connection('bound').label,'VM running');
@@ -14,4 +14,12 @@ test('unknown identity is distinct from a stopped VM; restore archived sessions 
  assert.equal(connection('inactive').label,'VM offline');
  assert.equal(connection('unverified').label,'Not verified');
  assert.match(connection('archived').hint!,/Restore/);
+});
+
+test('inspection failures keep recovery identifiers but discard stale binding state and offers',()=>{
+ const prior={session:'s',ref:'local:demo',generation:'g',state:'bound',spaces:[{ticket:'private'}]};
+ const offline=inspectionFailure(prior);
+ assert.deepEqual(offline,{state:'unchecked',session:'s',ref:'local:demo',generation:'g',spaces:[]});
+ assert.deepEqual(inspectionFailure(offline),offline);
+ assert.deepEqual(inspectionFailure(),{state:'unreachable',spaces:[]});
 });

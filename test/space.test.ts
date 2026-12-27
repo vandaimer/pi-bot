@@ -49,7 +49,7 @@ test('transport errors never include host diagnostics',async()=>{
 });
 test('worker registers only main-agent Space tools',async t=>{
  const {registerHooks}=await import('node:module');
- const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>({state:record.state}),act:x=>({command:x})}});`;
+ const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},act:x=>({command:x})}});`;
  const url='data:text/javascript,'+encodeURIComponent(stub);
  const hooks=registerHooks({resolve(specifier,context,next){if(specifier!=='./preview-ports.ts'&&context.parentURL===new URL('../worker.ts',import.meta.url).href)return {url,shortCircuit:true};return next(specifier,context)}});
  let guard;
@@ -70,6 +70,11 @@ test('worker registers only main-agent Space tools',async t=>{
   }
   for(const name of ['codemode',...record.tools.map(t=>t.name)])assert.equal(await policy({name}),undefined);
  }
+ record.state='unlinked';assert.match(await render({}),/no longer linked/);
+ for(const name of blocked)assert.match((await policy({name,parent:{callId:'nested'}})).block,/unlinked/);
+ record.offline=true;
+ for(const name of blocked)assert.match((await policy({name})).block,/could not verify/);
+ record.offline=false;
  record.state='disabled';assert.equal(await render({}),undefined);
  for(const name of blocked)assert.equal(await policy({name}),undefined);
  assert.match(record.settings.description,/Abra o Google/);

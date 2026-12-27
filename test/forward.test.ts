@@ -131,3 +131,25 @@ test('HTTP failures require a separate guest check, not a port change',async()=>
  assert.match(forwardHint('unsupported_port','open')!,/8000/);
  for(const state of ['manual_control','disabled','revoked','ready'])assert.equal(forwardHint(state,'open'),undefined);
 });
+
+test('expiry closes a real loopback socket; reopening and revoking close the replacement too',async t=>{
+ // A synthetic transport binds real ephemeral listeners, never a guest or Cua.
+ async function listener(){
+  const server=createServer((_req,res)=>res.end('fixture'));
+  await new Promise<void>((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+  t.after(()=>{if(server.listening)server.close()});
+  const address=server.address();assert.ok(address&&typeof address!=='string');
+  const ended=new Promise<void>(resolve=>server.once('close',resolve));
+  return {port:address.port,handle:{ready:Promise.resolve(true),ended,stop:()=>server.close()}};
+ }
+ const first=await listener(),second=await listener();let current=first;
+ const p=previews('a',status,()=>current.handle,checkHttp,()=>current.port,450);t.after(p.dispose);
+ const alive=(port:number)=>checkHttp(port,new AbortController().signal);
+ const initial=await p.run('a',open);assert.equal(initial.state,'ready');
+ await first.handle.ended;assert.equal(await alive(first.port),false);
+ assert.deepEqual((await p.run('a',list)).links,[]);
+ current=second;const replacement=await p.run('a',open);
+ assert.equal(replacement.state,'ready');assert.notEqual(initial.links[0].url,replacement.links[0].url);
+ p.revoke();await second.handle.ended;assert.equal(await alive(second.port),false);
+ assert.deepEqual((await p.run('a',list)).links,[]);
+});

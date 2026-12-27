@@ -3,7 +3,7 @@ import {allow,contribute,untilAborted,constant,defineFacet,deny} from '@earendil
 import {switchesValue} from '@earendil-works/pi-roam/v1/harness';
 import {sessionOf,type SessionId,type Ctx,type PiRoamPrincipal} from '@earendil-works/pi-roam/v1';
 import {SessionRemoved} from '@earendil-works/pi-roam/v1/server/sessions';
-import {recovery} from './recovery.ts';
+import {recovery,sessionFence} from './recovery.ts';
 import {SessionWorkspace} from '@earendil-works/pi-roam/v1/sessions';
 import {onboarding} from './onboarding.ts';
 import {admitOwner,Things,makeWorkspace} from '@earendil-works/pi-roam/v1/server';
@@ -17,8 +17,10 @@ export default defineFacet(host=>{
  serveToolSwitches(host,Tools,names,switches);
  const wizard=onboarding();
  let pin=policy(),saved=choice(),app=runtime(pin,execute,saved),disposed=false;
+ const fence=sessionFence();
+ fence.remember(pin.session);
  function reload(){
-  app.dispose();pin=policy();saved=choice();app=runtime(pin,execute,saved);
+  app.dispose();pin=policy();saved=choice();app=runtime(pin,execute,saved);fence.remember(pin.session);
  }
  const sessions=recovery(()=>disposed?undefined:pin,(session,generation)=>{
   // Do not automatically unlink a missing, unsafe or unrelated consent file.
@@ -49,8 +51,10 @@ export default defineFacet(host=>{
    const things=await ctx.get(Things,{});
    const made=await makeWorkspace(things,SessionWorkspace,{workspace:await things.pi({},ctx),name:'PiBot · '+ref.slice(6),
     input:{shared:false,location:null,nameFromFirstMessage:false},by:{kind:'person',person:who.person}},ctx);
+   const created=sessionOf(made.workspace);
+   fence.remember(created);
    if(disposed||ctx.abortSignal?.aborted)throw Error('Cancelled');
-   return sessionOf(made.workspace);
+   return created;
   });
   if(!session||disposed)return {state:'failed',spaces:[]};
   // A session removed during creation is reported as missing, not connected.
@@ -69,7 +73,7 @@ export default defineFacet(host=>{
    return app.panel.access(session,op,nonce);
   }}),{admit:admitOwner,untraced:true});
  host.serve(space,(_params,_principal,{session})=>({
-  status:()=>app.agent.status(session),
+  status:()=>fence.status(session,app.agent.status(session)),
   screen:async()=>{const {state,data}=await app.agent.run(session,{kind:'screen'});return {state,data}},
   act:async args=>{const {state,exitCode,stdout,stderr}=await app.agent.run(session,{kind:'act',...args});return {state,exitCode,stdout,stderr}},
  }),{admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});

@@ -11,3 +11,11 @@ export function connection(state:string){
   default:return {label:'Unavailable',title:'Connection unavailable',hint:'Check that the original computer is running in Cua. If you replaced it, don’t reuse the old link.'};
  }
 }
+
+// A lost inspection reply proves neither unlinking nor a failed authorization.
+// Retain only the last known binding identifiers, never offers or a live view.
+export function inspectionFailure<T extends {session?:string,ref?:string,generation?:string}>(previous?:T){
+ if(!previous?.session)return {state:'unreachable',spaces:[]};
+ const {session,ref,generation}=previous;
+ return {state:'unchecked',session,ref,generation,spaces:[]};
+}

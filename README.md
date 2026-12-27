@@ -68,8 +68,8 @@ The left side uses Pi Roam’s native session frame, including its composer and 
 
 ### Session lifecycle
 
-- **Unlink → Revoke access** ends the binding without deleting the chat or VM. Use this before uninstalling. Pi Roam preserves plugin data, including Global tool switches, across reinstallations.
-- **Archive** keeps the binding. Restore the session in Pi Roam or disconnect to choose another Space. Archiving is not revocation.
+- **Unlink → Revoke access** ends the binding without deleting the chat or VM. Stop active tasks first. PiBot keeps blocking host tools in the old chat until the plugin reloads; after that, normal Pi permissions may apply. Use this before uninstalling. Pi Roam preserves plugin data, including Global tool switches, across reinstallations.
+- **Archive** keeps the binding. Restore the session in Pi Roam or unlink to choose another Space. Archiving is not revocation.
 - **Delete** permanently removes the chat. When PiBot is loaded and receives the deletion event, it closes the matching runtime and clears its binding. The VM is not deleted.
 - **Session not found** can mean the session was deleted while PiBot was absent, or that a different Pi instance shares the same Linux home directory. Check the instance before disconnecting. PiBot never revokes automatically just because a lookup returned no session.
 

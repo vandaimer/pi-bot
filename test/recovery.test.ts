@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {paths,readBinding} from '../binding.ts';
 import {onboarding} from '../onboarding.ts';
-import {recovery} from '../recovery.ts';
+import {recovery,sessionFence} from '../recovery.ts';
 
 const session='00000000-0000-7000-8000-000000000001';
 const generation='00000000-0000-7000-8000-000000000002';
@@ -66,4 +66,16 @@ test('a different Pi store cannot clear a binding and an old removal cannot revo
  assert.equal(readBinding(config).generation,next);assert.equal(removed(session),true);
  assert.equal(readBinding(config).session,'');
  assert.equal(wizard.list().state,'setup');
+});
+
+test('unlink and replacement never turn the previous chat into an ordinary host session during this load',()=>{
+ const fence=sessionFence(),disabled={state:'disabled',activity:''};
+ fence.remember(session);
+ assert.equal(fence.status(next,disabled),disabled);
+ for(const state of ['enabled','unavailable','stopped'])assert.equal(fence.status(session,{state,activity:'idle'}).state,state);
+ assert.equal(fence.status(session,disabled).state,'unlinked');
+ fence.remember(next);
+ assert.equal(fence.status(session,disabled).state,'unlinked');
+ assert.equal(fence.status(next,disabled).state,'unlinked');
+ assert.equal(fence.status('unrelated',disabled),disabled);
 });

@@ -30,6 +30,7 @@
     "/SECURITY.md",
     "/CHANGELOG.md",
     "/LICENSE",
+    "/test/mock-runtime.ts",
     "/test/*.test.ts"
   ],
   "scripts": {

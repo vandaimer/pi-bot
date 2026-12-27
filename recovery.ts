@@ -25,3 +25,16 @@ export function recovery(current:()=>Pin|undefined,release:(session:string,gener
  }
  return {removed,check};
 }
+
+// A still-running turn may ask for another tool after unlink. Do not let the
+// worker mistake a former PiBot chat for an ordinary chat during this load.
+// This set grants nothing and is deliberately separate from persistent consent.
+export function sessionFence(){
+ const protectedChats=new Set<string>();
+ return {
+  remember(session:string){if(session)protectedChats.add(session)},
+  status(session:string,result:{state:string,activity:string}){
+   return result.state==='disabled'&&protectedChats.has(session)?{state:'unlinked',activity:''}:result;
+  }
+ };
+}

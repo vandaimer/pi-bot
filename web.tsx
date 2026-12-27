@@ -1,4 +1,4 @@
-import {connection} from './connection.ts';
+import {connection,inspectionFailure} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
 import styles from './panel.module.css';
 import {attach,exchange,type Transfer} from "./manual.ts";
@@ -49,6 +49,7 @@ const help:Record<string,string>={
  setup:'Unable to verify Cua Spaces or account permissions. Check your local Cua installation.',
  existing:'This computer already has a binding. Review or revoke it before connecting another Space.',
  unavailable:'Unable to verify the original Space. Check that it is running. If you recreated the VM, do not reuse the previous binding.',
+ unreachable:'Connection check failed. PiBot will retry automatically. No action was repeated.',
  revokeFailed:'Unable to confirm revocation. Check the binding before continuing.',
  failed:'The selection may have expired or the Space may have changed. Refresh the list before trying again.'
 };
@@ -134,10 +135,13 @@ function Workspace(){
   if(!api||busy||confirm||target)return;
   if(skipNextInspect.current){skipNextInspect.current=false;return}
   let stale=false;
-  void overlap(ctx=>api.plain.inspect({},ctx)).then(r=>{if(!stale)setInfo(r.kind==='done'?r.value:{state:'failed',spaces:[]})},()=>{if(!stale)setInfo({state:'failed',spaces:[]})});
+  const failed=()=>{if(!stale)setInfo(previous=>inspectionFailure(previous))};
+  void overlap(ctx=>api.plain.inspect({},ctx)).then(r=>{
+   if(r.kind!=='done')failed();else if(!stale)setInfo(r.value);
+  },failed);
   return ()=>{stale=true};
  },[api,overlap,reload,confirm,busy,target]);
- const recovering=!!info?.session&&info.state!=='bound';
+ const recovering=info?.state==='unreachable'||(!!info?.session&&info.state!=='bound');
  const watching=!target&&!busy&&!confirm&&info?.unavailable?.some(item=>item.reason==='creating'||item.reason==='starting');
  useEffect(()=>{
   if(!api||busy||confirm||target)return;
@@ -183,7 +187,7 @@ function Workspace(){
    {info?.session&&!confirm&&<button className={styles.disconnect} onClick={()=>ask(true)} title="Remove the link and revoke access without deleting the VM">Unlink</button>}
   </header>
   {confirm?<div className={styles.start}><section className={styles.card}>
-   <h1>Unlink {info?.ref?.slice(6)}?</h1><p>The agent will lose access to this computer and local previews will close. Your chat and VM will stay intact. Processes already running in the VM may continue.</p>
+   <h1>Unlink {info?.ref?.slice(6)}?</h1><p>The agent will lose access to this computer and local previews will close. Your chat and VM will stay intact. Processes already running in the VM may continue. Stop active tasks first. After a plugin reload, this chat may use normal Pi permissions.</p>
    <div className={styles.actions}><button disabled={busy} onClick={()=>ask(false)}>Cancel</button><button disabled={busy} onClick={()=>void disconnect()}>{busy?'Revoking…':'Revoke access'}</button></div>
   </section></div>:session?<div className={styles.layout} data-mode={mode} style={{'--share':`${share}%`} as CSSProperties}>
    <div className={styles.chat} hidden={mode==='desktop'}><BoundChat key={session} session={session} recheck={recheck}/></div>
@@ -199,7 +203,7 @@ function Workspace(){
    </>:<>
     <p role="status">{hold.kind==='failed'||hold.kind==='unavailable'?'PiBot service unavailable.':!info?'Checking for a linked computer…':badge?.hint??help[info.state]??'Select a running Space below, or create a new one in Cua and refresh the list.'}</p>
     {badge&&<div className={styles.recovery}>
-     <strong>Still linked to {info?.ref?.slice(6)}</strong>
+     <strong>{info?.state==='unchecked'?'Last linked to':'Still linked to'} {info?.ref?.slice(6)}</strong>
      <p>Retrying won’t create a new session or change permissions. Unlink only if you want to revoke access.</p>
      <small>Checking automatically while this page is visible.</small>
     </div>}
