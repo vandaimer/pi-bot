@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Route computer tasks to PiBot before tool selection and block other agent tools, including public host forwarding, while the session is linked. Ask before unsolicited local previews.
+
 - Show verified VM state separately from desktop control and linking, with recovery steps and explicit unlinking.
 - Guide the bound agent to use the visible VM browser for ordinary requests and select supported local HTTP ports before starting previews. Return actionable hints for unsupported ports.
 

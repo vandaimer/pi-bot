@@ -22,7 +22,7 @@ Open **PiBot** from Home, select a running Space and review the permission reque
 
 Use a dedicated Linux account. The Pi server and Cua must see the same `~/.cua/sandboxes/NAME.json` **and** `~/.cua/vmm/qemu/NAME/`. A separate Pi data directory does not isolate your Linux account. Start with a disposable VM without credentials or personal folders. Never attach two controllers to the same Space.
 
-Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s default tools and permissions: do not grant it Work on the host, access to personal files, or administrative tools. A private session does not disable other tools.
+Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s default tools and permissions: do not grant it Work on the host, access to personal files, or administrative tools. While the plugin is active and recognizes the binding, PiBot blocks non-PiBot agent calls in that session. This is not a host sandbox. See SECURITY.md for scope and limitations.
 
 ### Use a different Space without deleting your current VM
 
@@ -50,9 +50,9 @@ Try “Open Google” in the linked chat. Choose **Split** to watch. **VM runnin
 
 For a local app preview, ask PiBot to start the app and give you a link. It should choose a free supported guest port first (e.g. 8000 for Python). `unsupported_port` means the port is outside the preview policy, even if HTTP works inside the VM. See `preview-ports.ts` for the allowed ports.
 
-> Use only PiBot tools. Check the Space status and tell me the guest hostname, user and working directory. If connected, create a small, non-sensitive checklist app inside the VM, serve it on port 5173 and give me its local preview link. If the Space is unavailable, stop.
+> Create a small checklist app with sample data, open it in the browser and give me a local preview link.
 
-Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
+A request for a link tells the agent to use the local PiBot preview directly. Otherwise it should ask before forwarding. This is conversational guidance, not a confirmation dialog. No Radius account or public URL is needed. Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
 
 Alternatively, clone the repository or extract the source ZIP into a permanent folder on the Pi server. Enter the full path of the folder containing `plugin.json` as the source in step 2. Keep the folder in place while the plugin is installed.
 
