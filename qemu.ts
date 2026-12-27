@@ -44,13 +44,21 @@ export function createQemuStatus(io:Reader){
    if(start===null)return 'inactive';
    if(start===undefined)return 'unverified';
    const proc=`/proc/${pid}`;
-   const ids=/^Uid:[ \t]+(\d+)[ \t]+(\d+)[ \t]+(\d+)[ \t]+(\d+)$/m.exec(io.file(`${proc}/status`));
+   const status=io.file(`${proc}/status`);
+   const ids=/^Uid:[ \t]+(\d+)[ \t]+(\d+)[ \t]+(\d+)[ \t]+(\d+)$/m.exec(status);
    const uid=io.uid();
    if(!ids||ids.slice(1).some(id=>Number(id)!==uid))return 'unverified';
    const exe=io.link(`${proc}/exe`);
    if(!isAbsolute(exe)||!/^qemu-system-(x86_64|aarch64)$/.test(basename(exe)))return 'unverified';
    const recorded=io.file(join(dir,'qemu.pid'));
-   if(recorded!==String(pid)&&recorded!==`${pid}\n`)return 'unverified';
+   // Cua tracks the host PID; QEMU writes getpid() in its innermost PID namespace.
+   let writer=String(pid);
+   if(/^NSpid:/m.test(status)){
+    const chain=/^NSpid:[ \t]+([1-9]\d*(?:[ \t]+[1-9]\d*)*)$/m.exec(status)?.[1]?.split(/[ \t]+/);
+    if(!chain||chain[0]!==writer)return 'unverified';
+    writer=chain.at(-1)!;
+   }
+   if(recorded!==writer&&recorded!==`${writer}\n`)return 'unverified';
    const argv=io.file(`${proc}/cmdline`).split('\0');
    const i=argv.indexOf('-pidfile'),path=argv[i+1];
    if(i<1||i!==argv.lastIndexOf('-pidfile')||argv.at(-1)!==''||!path||!isAbsolute(path)||

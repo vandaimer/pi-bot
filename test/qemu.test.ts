@@ -85,3 +85,14 @@ test('only one exact NUL-delimited -pidfile pair identifies this runtime',()=>{
   files[cmd]=raw;assert.equal(check(),'unverified');
  }
 });
+test('requires the pidfile to match the innermost PID of the verified host process',()=>{
+ const {files,check}=fixture();
+ const base=files[status]!;
+ files[pidfile]='1\n';
+ for(const field of ['', 'NSpid: 43 1','NSpid: 42 1 7','NSpid: 42 bad 1','NSpid: 42']){
+  files[status]=base+field+'\n';assert.equal(check(),'unverified');
+ }
+ files[status]=base+'NSpid:\t42\t9\t1\n';assert.equal(check(),'ready');
+ for(const value of ['9','42','1\n42']){files[pidfile]=value;assert.equal(check(),'unverified')}
+ files[status]=base+'NSpid:\t42\n';files[pidfile]='42';assert.equal(check(),'ready');
+});
