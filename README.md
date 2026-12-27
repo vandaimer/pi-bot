@@ -32,6 +32,8 @@ Open **PiBot** from Home, select a running Space and review the permission reque
 | --- | --- |
 | ![PiBot listing a local Linux Space named demo](docs/images/picker.png) | ![The owner reviews persistent permissions before connecting](docs/images/authorize.png) |
 
+Open the linked chat in **Coding** or the **PiBot** app to continue the same Pi Roam session with the same history, Space and permissions. Switching views does not revoke access. A new Coding chat does not inherit PiBot access. To take control of the desktop, choose **Split** or **Desktop** in PiBot and use the desktop toolbar.
+
 ## Requirements
 
 | Where | What you need |
@@ -42,7 +44,7 @@ Open **PiBot** from Home, select a running Space and review the permission reque
 
 Use a dedicated Linux account. The Pi server and Cua must see the same `~/.cua/sandboxes/NAME.json` **and** `~/.cua/vmm/qemu/NAME/`. A separate Pi data directory does not isolate your Linux account. Start with a disposable VM without credentials or personal folders. Never attach two controllers to the same Space.
 
-Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s default tools and permissions: do not grant it Work on the host, access to personal files, or administrative tools. While the plugin is active and recognizes the binding, PiBot blocks non-PiBot agent calls in that session. This is not a host sandbox. See SECURITY.md for scope and limitations.
+Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s default tools and permissions: do not grant it Work on the host, access to personal files, or administrative tools. While the plugin is active and recognizes the binding, PiBot blocks non-PiBot agent calls in that session. This is not a host sandbox. See the [0.2.1 validation report](SECURITY-VALIDATION.md) for test results and open checks.
 
 ### Use a different Space without deleting your current VM
 
