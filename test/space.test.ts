@@ -49,7 +49,7 @@ test('transport errors never include host diagnostics',async()=>{
 });
 test('worker registers only main-agent Space tools',async t=>{
  const {registerHooks}=await import('node:module');
- const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},act:x=>({command:x})}});`;
+ const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},act:x=>{record.calls.push(x);return record.reply}}});`;
  const url='data:text/javascript,'+encodeURIComponent(stub);
  const hooks=registerHooks({resolve(specifier,context,next){if(specifier!=='./preview-ports.ts'&&context.parentURL===new URL('../worker.ts',import.meta.url).href)return {url,shortCircuit:true};return next(specifier,context)}});
  let guard;
@@ -71,6 +71,15 @@ test('worker registers only main-agent Space tools',async t=>{
    assert.match(prompt,/unavailable: .*running in Cua.*Don’t assume it’s offline/);
    assert.match(prompt,/busy: .*another task/);
    assert.match(prompt,/disabled: .*linked chat/);
+  }
+ });
+ await t.test('both prompt paths require availability checks and evidence of the goal',async()=>{
+  record.state='enabled';
+  for(const prompt of [await render({}),record.settings.instructions]){
+   assert.match(prompt,/Before launching .*check availability in the guest/);
+   assert.match(prompt,/If unavailable.*safe alternative.*Ask before switching apps, installing anything or repeating an action/);
+   assert.match(prompt,/state finished and exitCode 0.*stdout and stderr/);
+   assert.match(prompt,/launcher .*does not confirm the goal.*fresh screen.*remains unconfirmed/);
   }
  });
  await t.test('lost access still gets plain language guidance without private errors',async()=>{
@@ -115,7 +124,24 @@ test('worker registers only main-agent Space tools',async t=>{
   assert.deepEqual(await act({forward,seconds:10}),{state:'invalid_action'});
  }
  assert.deepEqual(await act({}),{state:'invalid_action'});
- assert.deepEqual(await act({command:'hostname'}),{command:{command:'hostname'}});
+ await t.test('command hints distinguish shell exit from outcome without replaying or rewriting output',async()=>{
+  const request={command:'example-app',seconds:10};
+  async function run(state:string,exitCode:number){
+   record.calls=[];
+   const reply={state,exitCode,stdout:'Success!',stderr:'private diagnostic'};
+   record.reply=Object.freeze(reply);
+   const {hint,...result}=await act(request);
+   assert.deepEqual(record.calls,[request]);
+   assert.deepEqual(result,{...reply,state:state==='stopped'?'manual_control':state});
+   assert.doesNotMatch(hint,/Success!|private diagnostic/);
+   return hint;
+  }
+  assert.match(await run('finished',0),/does not confirm the goal.*fresh screen/);
+  for(const code of [1,127,-1])assert.match(await run('finished',code),/nonzero.*Do not claim success.*safe alternative.*ask before installing or retrying/);
+  for(const [state,code] of [['timeout',124],['revoked',-1],['transport-error',-1],['stopped',-1],['busy',-1],['unavailable',-1],['disabled',-1],['unlinked',-1],['unknown',0]] as const){
+   assert.match(await run(state,code),/Stop.*unconfirmed.*do not claim success or retry/);
+  }
+ });
 });
 test('manual takeover holds across restarts, persisted consent never crosses targets',async()=>{
  const {choice}=await import('../choice.ts');const fs=await import('node:fs');const os=await import('node:os');
