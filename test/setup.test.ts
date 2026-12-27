@@ -1,3 +1,4 @@
+import './mock-runtime.ts';
 import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -5,9 +6,9 @@ import {chmodSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,statSync,
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {paths,readBinding} from '../binding.ts';
-import {choice} from '../choice.ts';
-import {empty,gate} from '../gate.ts';
+const {paths,readBinding}=await import('../binding.ts');
+const {choice}=await import('../choice.ts');
+const {empty,gate}=await import('../gate.ts');
 
 const session='00000000-0000-7000-8000-000000000001',ref='local:demo';
 const meta={name:'demo',runtime_type:'qemu',os_type:'linux',host:'127.0.0.1',status:'running',create_id:'private-id',created_at:'start',token:'private-token'};
@@ -22,7 +23,7 @@ function fixture(t:TestContext){
  writeFileSync(cliPath,'not a real CLI',{mode:0o700});
  writeFileSync(metadata,JSON.stringify(meta));
  function run(expected:number,...args:string[]){
-  const child=spawnSync(process.execPath,[script,...args],{env:{HOME:home,PATH:dirname(cliPath)},encoding:'utf8'});
+  const child=spawnSync(process.execPath,['--import',new URL('./mock-runtime.ts',import.meta.url).href,script,...args],{env:{HOME:home,PATH:dirname(cliPath)},encoding:'utf8'});
   const output=child.stdout+child.stderr;
   for(const secret of [session,ref,home,meta.create_id,meta.token])assert.ok(!output.includes(secret));
   assert.equal(child.status,expected,output);
@@ -88,7 +89,8 @@ setTimeout(()=>process.exit(1),3500).unref();
  bind();
  const script=`
  import assert from 'node:assert/strict';
- import {unlinkSync} from 'node:fs';
+ import {unlinkSync,writeFileSync} from 'node:fs';
+ const offline=process.env.HOME+'/.cua/vmm/qemu/demo/fixture';
  import {setTimeout as delay} from 'node:timers/promises';
  import {policy,execute} from './adapter.ts';
  import {runtime} from './runtime.ts';
@@ -99,12 +101,16 @@ setTimeout(()=>process.exit(1),3500).unref();
  const app=runtime(pin,execute,choice());
  const run=action=>app.ports.run(s,{action,port:5173});
  try{
-  for(const cause of ['close','takeover','revoke']){
-   const opened=await run('open');assert.equal(opened.state,'ready');
+  for(const cause of ['close','takeover','offline','revoke']){
+   // The socket can close just before the child exit notification arrives.
+   let opened=await run('open');
+   for(let i=0;i<20&&opened.state==='closing';i++){await delay(20);opened=await run('open')}
+   assert.equal(opened.state,'ready');
    const port=Number(new URL(opened.links[0].url).port);
    assert.deepEqual((await app.ports.run(s,{action:'list'})).links,opened.links);
    if(cause==='close')assert.equal((await run('close')).state,'closed');
    if(cause==='takeover')assert.equal(app.panel.access(s,'stop','').state,'stopped');
+   if(cause==='offline')writeFileSync(offline,'inactive');
    if(cause==='revoke')unlinkSync(process.env.HOME+'/.local/share/pibot/space-v1/space-pin.json');
    const alive=()=>checkHttp(port,new AbortController().signal);
    for(let i=0;i<80&&await alive();i++)await delay(25);
@@ -113,10 +119,11 @@ setTimeout(()=>process.exit(1),3500).unref();
     app.panel.access(s,'enable',app.panel.access(s,'read','').nonce);
     assert.ok(['closed','not_open'].includes((await run('close')).state));
    }
+   if(cause==='offline'){assert.equal((await run('open')).state,'unavailable');unlinkSync(offline)}
    if(cause==='revoke')assert.equal((await run('open')).state,'unavailable');
   }
  }finally{app.dispose()}`;
- const result=spawnSync(process.execPath,['--input-type=module','-e',script],{
+ const result=spawnSync(process.execPath,['--import',new URL('./mock-runtime.ts',import.meta.url).href,'--input-type=module','-e',script],{
   cwd:new URL('../',import.meta.url),env:{HOME:home},encoding:'utf8',timeout:4400});
  assert.equal(result.status,0,result.stderr);
 });
@@ -146,7 +153,7 @@ test('doctor detects stale or partial state without changing consent',t=>{
  chmodSync(root,0o755);assert.match(run(1,'doctor'),/FAIL: Private binding/);
 });
 
-import {onboarding} from '../onboarding.ts';
+const {onboarding}=await import('../onboarding.ts');
 test('app requires real runtime folder, fresh candidate, explicit grant and one session; revocation checks generation',async t=>{
  const {home,config,metadata,root,run}=fixture(t),wizard=onboarding(config);
  const dir=join(home,'.cua/vmm/qemu/demo');rmSync(dir,{recursive:true});
@@ -221,4 +228,27 @@ test('a Space that stops after listing loses its offer and cannot be selected un
  writeFileSync(metadata,JSON.stringify({...meta,status:'stopped'}));assert.equal(wizard.list().spaces.length,0);
  writeFileSync(metadata,JSON.stringify(meta));assert.equal(await wizard.connect(ref,old.ticket,true,async()=>assert.fail()),'');
  assert.notEqual(wizard.list().spaces[0].ticket,old.ticket);
+});
+
+test('stale running metadata cannot authorize or retain access to a missing VM process',async t=>{
+ const {config,root,bind,run,cliPath}=fixture(t),wizard=onboarding(config);
+ const file=join(config.stateDir,'..','vmm/qemu/demo/fixture');
+ symlinkSync(cliPath,join(dirname(cliPath),'pi-roam'));
+ const offer=wizard.list().spaces[0];
+ writeFileSync(file,'inactive');
+ assert.equal(await wizard.connect(ref,offer.ticket,true,async()=>assert.fail()),'');
+ for(const reason of ['inactive','unverified']){
+  writeFileSync(file,reason);
+  assert.deepEqual(wizard.list(),{state:'waiting',spaces:[],unavailable:[{ref,reason}]});
+  bind(1);assert.match(run(1,'doctor',ref),/FAIL: Local QEMU/);
+ }
+ unlinkSync(file);
+ const fresh=wizard.list().spaces[0];
+ assert.equal(await wizard.connect(ref,fresh.ticket,true,async()=>{writeFileSync(file,'inactive');return session}),'');
+ assert.ok(!existsSync(root));unlinkSync(file);bind();
+ const loaded=readBinding(config),saved=choice(root);saved.save(false);
+ writeFileSync(file,'inactive');assert.equal(loaded.match(),false);assert.equal(loaded.status(),'inactive');
+ assert.equal(readBinding(config).generation,loaded.generation);assert.equal(saved.read(),false);
+ unlinkSync(file);assert.equal(loaded.match(),true);assert.equal(saved.read(),false);
+ writeFileSync(file,'unverified');assert.ok(wizard.revoke(session,loaded.generation));
 });

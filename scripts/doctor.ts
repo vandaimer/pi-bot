@@ -1,7 +1,7 @@
 // Offline preflight. Never spawn a binary, print identifiers or modify state.
 import {accessSync,constants,lstatSync,statSync} from 'node:fs';
 import {isAbsolute,join} from 'node:path';
-import {qemuFolder} from '../onboarding.ts';
+import {qemuStatus} from '../qemu.ts';
 import {identity,paths,privateRoot,readBinding} from '../binding.ts';
 
 function executable(path:string){
@@ -29,7 +29,7 @@ export function doctor(ref?:string){
  check((process.env.PATH??'').split(':').some(dir=>isAbsolute(dir)&&executable(join(dir,'pi-roam'))),'Pi Roam executable','Check PATH and Pi Roam installation.');
  check(executable('/usr/bin/timeout'),'Host timeout','Install GNU coreutils.');
  check(executable(cliPath),'Cua Spaces executable','Check ~/.local/bin/cua-spaces and execute permissions.');
- const runtime=(target:string)=>check(qemuFolder(stateDir,target),'Local QEMU runtime folder','Use the same Cua HOME. Metadata alone does not provide the VM runtime.');
+ const runtime=(target:string)=>check(qemuStatus(stateDir,target)==='ready','Local QEMU process verified','Start the original Space and verify runtime access under the same Linux account.');
  let bound=false;
  try{
   if(present(root)){
@@ -38,7 +38,7 @@ export function doctor(ref?:string){
   }
   if(bound){
    const pin=readBinding();
-   check(pin.match()&&(!ref||pin.ref===ref),'Existing binding matches metadata','Check the original Space, consent and permissions. Do not replace the Space or overwrite the binding.');
+   check(pin.match()&&(!ref||pin.ref===ref),'Existing binding matches metadata and runtime','Check the original Space, consent and permissions. Do not replace the Space or overwrite the binding.');
    if(!ref&&pin.ref)runtime(pin.ref);
    console.log('Existing state: do not bind again. Check status in the original session.');
   }else console.log('No binding found. Check separately for older controllers.');

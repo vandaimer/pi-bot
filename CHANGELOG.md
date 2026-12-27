@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the local QEMU process before offering a Space or granting control and during use. Block stale running registrations after a reboot without deleting consent or changing the saved control mode.
+
 - Recover the Space picker after a confirmed session deletion. Distinguish archived, missing and unverifiable sessions without silently revoking access on lookup failures.
 
 - Keep registered local Linux VMs visible when stopped, starting or missing their QEMU files. Show a recovery hint instead of silently skipping the VM. Refresh during reported creation and startup without granting access.

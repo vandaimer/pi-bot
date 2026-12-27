@@ -1,3 +1,4 @@
+import {qemuStatus} from './qemu.ts';
 import {createHash} from 'node:crypto';
 import {lstatSync,readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -39,11 +40,13 @@ export function readBinding({root,stateDir}=paths()){
   const raw=privateText(root,'space-pin.json');
   const {session,ref,hash,generation}=JSON.parse(raw);
   if(!validSession(session)||!validRef(ref)||!validSession(generation)||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error();
-  return {session:session as string,ref:ref as string,generation:generation as string,match:()=>{
+  function status(){
    try{
     const consent=privateText(root,'space-consent.json');
-    return (consent===raw||consent==='manual:'+raw)&&privateText(root,'space-pin.json')===raw&&identity(stateDir,ref)===hash;
-   }catch{return false}
-  }};
- }catch{return {session:'',ref:'',generation:'',match:()=>false}}
+    if((consent!==raw&&consent!=='manual:'+raw)||privateText(root,'space-pin.json')!==raw||identity(stateDir,ref)!==hash)return 'unavailable';
+    return qemuStatus(stateDir,ref);
+   }catch{return 'unavailable'}
+  }
+  return {session:session as string,ref:ref as string,generation:generation as string,status,match:()=>status()==='ready'};
+ }catch{return {session:'',ref:'',generation:'',status:()=>'unavailable',match:()=>false}}
 }

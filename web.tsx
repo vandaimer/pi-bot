@@ -37,6 +37,8 @@ const spaceIssues={
  creating:['Creating','Waiting for Cua to finish creating this VM.'],
  starting:['Starting','Waiting for Cua to report this Space as running.'],
  stopped:['Stopped','Start this Space in Cua, then refresh the list.'],
+ inactive:['VM not running','Start the original Space in Cua, then refresh.'],
+ unverified:['VM status unverified','Check the VM and its permissions in Cua, then refresh.'],
  runtime:['VM files unavailable','Pi Roam can see the registration but cannot access the QEMU folder. Check the Linux account, home directory and permissions.'],
  unknown:['Not ready','Check this Space in Cua. PiBot cannot verify its state or identity yet.']
 };
@@ -46,6 +48,9 @@ const help:Record<string,string>={
  setup:'Unable to verify Cua Spaces or account permissions. Check your local Cua installation.',
  existing:'This computer already has a binding. Review or revoke it before connecting another Space.',
  missing:'This Pi instance cannot find the bound session. Check that you opened the right instance. If you deleted the session, disconnect to choose another Space.',
+ inactive:spaceIssues.inactive.join('. '),
+ runtime:spaceIssues.runtime.join('. '),
+ unverified:spaceIssues.unverified.join('. '),
  archived:'Restore the session in Pi Roam and refresh, or disconnect to choose another Space. Your VM is unchanged.',
  unchecked:'PiBot could not verify the session. Refresh to try again, or disconnect to revoke access.',
  unavailable:'Unable to verify the original Space. Check that it is running. If you recreated the VM, do not reuse the previous binding.',
@@ -136,15 +141,17 @@ function Workspace(){
   void overlap(ctx=>api.plain.inspect({},ctx)).then(r=>{if(!stale)setInfo(r.kind==='done'?r.value:{state:'failed',spaces:[]})},()=>{if(!stale)setInfo({state:'failed',spaces:[]})});
   return ()=>{stale=true};
  },[api,overlap,reload,confirm,busy,target]);
+ const recovering=info?.state==='inactive'||info?.state==='runtime'||info?.state==='unverified';
  const watching=!target&&!busy&&!confirm&&info?.unavailable?.some(item=>item.reason==='creating'||item.reason==='starting');
  useEffect(()=>{
   if(!api||busy||confirm||target)return;
   const visible=()=>{if(!document.hidden)recheck()};
-  const timer=watching||info?.state==='archived'||info?.state==='missing'?setTimeout(visible,5000):undefined;
+  const delay=watching||info?.state==='archived'||info?.state==='missing'?5000:recovering||info?.state==='bound'?15000:0;
+  const timer=delay?setTimeout(visible,delay):undefined;
   window.addEventListener('focus',visible);
   document.addEventListener('visibilitychange',visible);
   return ()=>{clearTimeout(timer);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible)};
- },[watching,api,info,busy,confirm,target,recheck]);
+ },[watching,recovering,api,info,busy,confirm,target,recheck]);
  async function disconnect(){
   const session=info?.session,generation=info?.generation;
   if(!api||!session||!generation||!confirm||busy)return;

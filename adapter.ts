@@ -13,7 +13,7 @@ let current:ReturnType<typeof readBinding>|undefined;
 export function policy(){
  const pin=current=readBinding();
  spaceRef=pin.ref;
- return {session:pin.session,generation:pin.generation,match:()=>current===pin&&pin.match()};
+ return {session:pin.session,generation:pin.generation,status:()=>current===pin?pin.status():'unavailable',match:()=>current===pin&&pin.match()};
 }
 // All CLI options are trusted constants. Guest scripts travel over stdin only.
 export function plan(job:Job,output='',ref=spaceRef){

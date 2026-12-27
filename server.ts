@@ -35,7 +35,8 @@ export default defineFacet(host=>{
  async function inspect(ctx:Ctx<PiRoamPrincipal>){
   const start=pin,status=await check(ctx);
   if(!pin.session)return wizard.list();
-  const state=start!==pin?'unchecked':status==='live'?(pin.match()?'bound':'unavailable'):status;
+  const availability=start!==pin?'unchecked':status==='live'?pin.status():status;
+  const state=availability==='ready'?'bound':availability;
   return {state,ref:spaceRef,generation:pin.generation,session:pin.session as SessionId,spaces:[]};
  }
  host.serve(setup,()=>({inspect:(_,ctx)=>inspect(ctx),revoke:({session,generation},ctx)=>{

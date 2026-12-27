@@ -93,6 +93,9 @@ Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. 
 
 - **Creating / Starting**: PiBot checks again every five seconds while the picker is visible and Cua reports one of these states. If Cua has not written the local VM metadata yet, the Space may not appear until you select **Refresh list** after creation.
 - **Stopped**: start the VM in Cua, then refresh. PiBot does not start it automatically.
+- **VM not running**: after a host restart, start or resume the original Space in Cua, then select **Refresh connection** or **Refresh list**. PiBot keeps the binding and manual control setting. It never starts a VM for you.
+- **VM status unverified**: check the VM in Cua and verify that the Pi server account can read the VM state and its own QEMU process information in `/proc`. A stale registration alone cannot authorize control. Do not edit runtime files to force a match.
+- **Running**: the local QEMU process was verified. The guest desktop may still be starting.
 - **VM files unavailable**: PiBot found the registration but cannot access the QEMU directory. Verify the Linux account, home directory and runtime permissions on the Pi server.
 - **No Spaces listed**: confirm the VM is running under the same Linux account as Pi. A metadata file without the QEMU runtime folder is not enough.
 - **Selection expired**: the connection request is valid for five minutes and one attempt. Refresh the list, check the selected VM and authorize again.

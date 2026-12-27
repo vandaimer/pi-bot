@@ -38,9 +38,9 @@ export const preview=pibot.remote('space-preview',{
  methods:{forward:method(PreviewRequest,PreviewResponse)}
 });
 export const PiBotApp=pibot.app('computer');
-const Lobby=obj({state:str(),unavailable:opt(arr(obj({ref:str(),reason:oneOf('creating','starting','stopped','runtime','unknown')}))),spaces:arr(obj({ref:str(),ticket:str()})),session:opt(SessionId),ref:opt(str()),generation:opt(str())});
+const Lobby=obj({state:str(),unavailable:opt(arr(obj({ref:str(),reason:oneOf('creating','starting','stopped','runtime','inactive','unverified','unknown')}))),spaces:arr(obj({ref:str(),ticket:str()})),session:opt(SessionId),ref:opt(str()),generation:opt(str())});
 export type LobbyState=Static<typeof Lobby>;
 export const setup=pibot.remote('owner-setup',{
- version:2,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
+ version:3,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
  methods:{inspect:method(obj({}),Lobby),revoke:method(obj({session:SessionId,generation:str({max:64})}),Lobby),connect:method(obj({ref:str({max:69}),ticket:str({max:64}),consent:lit('persistent-agent-access')}),Lobby)}
 });

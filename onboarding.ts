@@ -1,3 +1,4 @@
+import {qemuStatus} from './qemu.ts';
 import {randomUUID} from 'node:crypto';
 import {accessSync,constants,lstatSync,mkdirSync,readdirSync,statSync,unlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -9,7 +10,7 @@ export function grantAccess(session:string,ref:string,config=paths(),expected?:s
  if(!validSession(session)||!validRef(ref)||!statSync(cliPath).isFile())throw Error('Invalid target');
  accessSync(cliPath,constants.X_OK);
  if(['space-pin.json','space-consent.json'].some(file=>exists(join(root,file))))throw Error('Binding already exists');
- if(!qemuFolder(stateDir,ref)||['space-pin.json','space-consent.json'].some(file=>exists(join(root,'..',file))))throw Error('Missing VM runtime or existing legacy controller');
+ if(qemuStatus(stateDir,ref)!=='ready'||['space-pin.json','space-consent.json'].some(file=>exists(join(root,'..',file))))throw Error('Missing VM runtime or existing legacy controller');
  const hash=identity(stateDir,ref);
  if(!hash||(expected!==undefined&&expected!==hash))throw Error('Space changed');
  const raw=JSON.stringify({session,ref,hash,generation:randomUUID()})+'\n';
@@ -21,11 +22,6 @@ export function grantAccess(session:string,ref:string,config=paths(),expected?:s
 function exists(file:string){
  try{lstatSync(file);return true}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return false;throw e}
 }
-export function qemuFolder(stateDir:string,ref:string){
- if(!validRef(ref))return false;
- const path=join(stateDir,'..','vmm','qemu',ref.slice(6));
- try{accessSync(path,constants.R_OK|constants.X_OK);return statSync(path).isDirectory()}catch{return false}
-}
 export function onboarding(config=paths(),now=Date.now){
  const {root,cliPath,stateDir}=config;
  function discover(){
@@ -35,7 +31,7 @@ export function onboarding(config=paths(),now=Date.now){
    if(['space-pin.json','space-consent.json'].some(f=>exists(join(root,f))||exists(join(root,'..',f))))return {state:'existing',spaces};
    if(!statSync(cliPath).isFile())throw Error();accessSync(cliPath,constants.X_OK);
   }catch{return {state:'setup',spaces}}
-  const unavailable:{ref:string,reason:'creating'|'starting'|'stopped'|'runtime'|'unknown'}[]=[];
+  const unavailable:{ref:string,reason:'creating'|'starting'|'stopped'|'runtime'|'inactive'|'unverified'|'unknown'}[]=[];
   try{
    for(const name of readdirSync(stateDir).sort()){
     if(!name.endsWith('.json'))continue;
@@ -48,7 +44,8 @@ export function onboarding(config=paths(),now=Date.now){
       const reason=m.status==='creating'?'creating':m.status==='starting'||m.status==='booting'?'starting':m.status==='stopped'||m.status==='offline'?'stopped':'unknown';
       unavailable.push({ref,reason});continue;
      }
-     if(!qemuFolder(stateDir,ref)){unavailable.push({ref,reason:'runtime'});continue}
+     const reason=qemuStatus(stateDir,ref);
+     if(reason!=='ready'){unavailable.push({ref,reason});continue}
      spaces.push({ref,hash});
     }catch{/* skip unreadable, invalid or linked metadata */}
    }
