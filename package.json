@@ -25,6 +25,8 @@
     "/tsconfig.json",
     "/scripts/setup.ts",
     "/scripts/doctor.ts",
+    "/docs/images/cover.png",
+    "/docs/images/how-it-works.png",
     "/docs/images/picker.png",
     "/docs/images/authorize.png",
     "/SECURITY.md",

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="500" viewBox="0 0 1600 500" font-family="Noto Sans, sans-serif" fill="#132943" text-anchor="middle">
+<title>How PiBot Space works</title>
+<rect width="1600" height="500" fill="#f7fafc"/>
+<text x="800" y="59" font-size="36" font-weight="bold">How PiBot Space works</text>
+<g stroke-linecap="round" stroke-linejoin="round" stroke-width="3" stroke="#183755" fill="white">
+<path d="M457 175h141l-12-12m12 12-12 12m386-12h141l-12-12m12 12-12 12" stroke="#628199" fill="none"/>
+<rect x="178" y="113" width="214" height="125" rx="15"/>
+<rect x="193" y="130" width="184" height="45" rx="8" fill="#dcf8ef" stroke="#007565"/>
+<circle cx="214" cy="153" r="7" fill="#007565" stroke="none"/>
+<path d="M235 153h90M348 152l5 5 10-12" stroke="#007565" fill="none"/>
+<rect x="193" y="186" width="184" height="36" rx="8" fill="#eef3f8" stroke="none"/>
+<circle cx="214" cy="204" r="6" fill="#92a8bd" stroke="none"/><path d="M235 204h70" stroke="#92a8bd"/>
+<rect x="713" y="105" width="151" height="140" rx="14"/>
+<path d="M736 133h83M736 155h55M736 176h55" stroke="#68839b"/>
+<rect x="735" y="198" width="61" height="25" rx="7" fill="#007565" stroke="none"/>
+<path d="M862 139q22 15 50 19v27q0 42-50 67-50-25-50-67v-27q28-4 50-19Z" fill="#dcf8ef" stroke="#007565"/>
+<path d="M840 192l16 16 28-33" stroke="#007565" stroke-width="7" fill="none"/>
+<rect x="1186" y="109" width="258" height="134" rx="13"/>
+<path d="M1282 110v132"/>
+<path d="M1201 128h65v27h-49l-12 9v-9h-4Z" fill="#dce8f4" stroke="none"/>
+<path d="M1218 172h49v35l-12-9h-37Z" fill="#007565" stroke="none"/>
+<path d="M1204 225h60" stroke="#92a8bd"/>
+<rect x="1301" y="128" width="123" height="90" rx="7" fill="#dcf8ef" stroke="#007565"/>
+<path d="M1301 149h123" stroke="#007565"/><path d="M1366 170l19 66 13-21 25 25 11-11-25-25 21-10Z" fill="#183755" stroke="white"/>
+</g>
+<g fill="#007565"><circle cx="285" cy="295" r="22"/><circle cx="800" cy="295" r="22"/><circle cx="1315" cy="295" r="22"/></g>
+<g font-weight="bold"><g font-size="25" fill="white"><text x="285" y="304">1</text><text x="800" y="304">2</text><text x="1315" y="304">3</text></g>
+<g font-size="32"><text x="285" y="361">Choose a Space</text><text x="800" y="361">Authorize</text><text x="1315" y="361">Work together</text></g></g>
+<g font-size="22" fill="#354e65">
+<text x="285" y="406">Open PiBot in Pi Roam and select<tspan x="285" dy="32">a running local Cua Space.</tspan></text>
+<text x="800" y="406">Review the persistent permissions,<tspan x="800" dy="32">then select “Authorize and connect”.</tspan></text>
+<text x="1315" y="398">Chat alongside the live VM desktop.<tspan x="1315" dy="30">Take over the mouse and keyboard,</tspan><tspan x="1315" dy="30">then hand control back to the agent.</tspan></text>
+</g></svg>

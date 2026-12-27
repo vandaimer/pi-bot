@@ -44,3 +44,7 @@ __pycache__/
 # Reviewed, synthetic screenshots for the installation guide
 !docs/images/picker.png
 !docs/images/authorize.png
+
+# Original product illustrations
+!docs/images/cover.png
+!docs/images/how-it-works.png

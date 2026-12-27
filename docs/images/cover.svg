@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="640" viewBox="0 0 1280 640" font-family="Adwaita Sans, sans-serif" fill="#fafafa">
+<title>PiBot Space — Share a local Ubuntu desktop with your Pi Roam agent.</title>
+<defs>
+<radialGradient id="bg" cx="75%" cy="65%" r="78%"><stop stop-color="#352135"/><stop offset="1" stop-color="#0c0d12"/></radialGradient>
+<linearGradient id="shell" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#b9c1d9"/></linearGradient>
+<linearGradient id="sky" x2=".25" y2="1"><stop stop-color="#38144f"/><stop offset=".35" stop-color="#ae2966"/><stop offset=".65" stop-color="#ff6543"/><stop offset="1" stop-color="#ffc370"/></linearGradient>
+<radialGradient id="glow"><stop stop-color="#ffda74" stop-opacity=".86"/><stop offset="1" stop-color="#ff8933" stop-opacity="0"/></radialGradient>
+<linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff8c5"/><stop offset="1" stop-color="#ffb659"/></linearGradient>
+<g id="bot">
+<path d="M50 24V10" stroke="#dadbea" stroke-width="5"/><circle cx="50" cy="8" r="7" fill="#ff754e"/>
+<rect y="44" width="100" height="28" rx="9" fill="#abb1c8"/><rect x="8" y="21" width="84" height="70" rx="26" fill="url(#shell)"/>
+<rect x="15" y="33" width="70" height="47" rx="20" fill="#12121d"/><path d="M37 51v11m26-11v11" stroke="#ff835b" stroke-width="9" stroke-linecap="round"/></g>
+<clipPath id="desk"><rect x="480" y="239" width="720" height="335" rx="10"/></clipPath>
+<g id="star"><path d="M-5 0Q0 0 0-6Q0 0 5 0Q0 0 0 6Q0 0-5 0"/></g>
+</defs>
+<rect width="1280" height="640" fill="url(#bg)"/>
+<use xlink:href="#bot" transform="translate(67 43) rotate(-7 50 50)"/>
+<text x="193" y="120" font-weight="700" font-size="84" letter-spacing="-4">PiBot Space</text>
+<g font-size="27" letter-spacing="-.5" fill="#d3cfdb"><text x="774" y="83">Share a local Ubuntu desktop</text><text x="774" y="118">with your Pi Roam agent.</text></g>
+<rect x="66" y="175" width="1148" height="413" rx="23" fill="#16171e" stroke="#42424c" stroke-width="1.5"/>
+<path d="M465 176V587M67 226H465" stroke="#33343f"/>
+<g font-size="17" font-weight="600">
+<path d="M94 193h14q3 0 3 3v9q0 3-3 3h-9l-7 4v-16q0-3 2-3Z" fill="none" stroke="#aaaabd" stroke-width="1.8"/>
+<text x="124" y="207">Chat</text><circle cx="500" cy="201" r="5" fill="#67e2ae"/><text x="517" y="207">Ubuntu</text>
+<rect x="1022" y="184" width="134" height="35" rx="10" fill="#30313b" stroke="#464753"/><text x="1089" text-anchor="middle" y="207" font-size="15">Take control</text>
+<path d="M1173 199v-6h6m6 0h6v6m0 5v6h-6m-6 0h-6v-6" stroke="#c2c2d1" stroke-width="2" fill="none"/></g>
+<rect x="125" y="257" width="314" height="54" rx="17" fill="#32323e"/>
+<g font-size="18"><text x="144" y="291">Switch to the sunset wallpaper.</text>
+<use xlink:href="#bot" transform="translate(91 345) scale(.34)"/><text x="137" y="369" font-weight="700">PiBot</text>
+<text x="93" y="408">Done. The sunset is on your desktop.</text>
+<rect x="87" y="503" width="356" height="63" rx="16" fill="#202129" stroke="#3b3c48"/>
+<text x="108" y="541" fill="#a1a1b1">Message PiBot</text></g>
+<circle cx="411" cy="535" r="18" fill="#ff815d"/><path d="M411 543v-16m-7 7 7-7 7 7" fill="none" stroke="#231522" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+<g clip-path="url(#desk)">
+<rect x="480" y="239" width="720" height="335" fill="url(#sky)"/>
+<circle cx="927" cy="435" r="212" fill="url(#glow)"/><circle cx="927" cy="418" r="77" fill="url(#sun)"/>
+<g opacity=".8"><use xlink:href="#star" x="793" y="319"/><use xlink:href="#star" x="1105" y="358"/><use xlink:href="#star" x="623" y="368"/><circle cx="700" cy="291" r="1.5"/><circle cx="1040" cy="302" r="1"/><circle cx="866" cy="338" r="1"/><circle cx="1142" cy="322" r="1.6"/></g>
+<path fill="#d14150" d="M480 451L674 398 766 435 833 411 946 457 1088 387 1200 421V574H480Z"/>
+<path fill="#992054" d="M480 369L606 414 677 406 815 462 884 448 945 469 1041 431 1111 426 1200 368V574H480Z"/>
+<path fill="#64164e" d="M480 398L612 433 681 457 752 447 909 497 1002 466 1052 457 1200 403V574H480Z"/>
+<path fill="#3e1345" d="M480 422L690 486 765 492 897 531 1089 465 1200 451V574H480Z"/>
+<path fill="#220f35" d="M480 464L664 500 809 551 945 528 1031 499 1104 494 1200 469V574H480Z"/>
+<rect x="480" y="239" width="720" height="27" fill="#111015"/>
+<rect x="493" y="250" width="21" height="5" rx="3"/><circle cx="521" cy="252.5" r="2.5" fill="#777582"/>
+<text x="840" y="257" font-size="13" font-weight="600" text-anchor="middle">12:30</text>
+<path d="M1131 250q7-6 14 0l-7 8Z M1150 251h3l5-4v11l-5-4h-3Z"/><rect x="1172" y="248" width="14" height="9" rx="2"/>
+<rect x="480" y="266" width="49" height="308" fill="#19131f" opacity=".84"/>
+<circle cx="505" cy="293" r="15" fill="#ff7932"/><circle cx="505" cy="295" r="10" fill="#7548e8"/><path d="M490 291q3 14 18 10-13 0-12-17Z" fill="#ffb937"/>
+<path d="M490 326h12l4 4h13v20h-29Z" fill="#ef714b"/><rect x="490" y="333" width="29" height="18" rx="3" fill="#dbd9dd"/>
+<rect x="491" y="371" width="27" height="25" rx="4" stroke="#95929b" fill="#22212b"/><path d="M496 378l5 5-5 5m8 0h8" stroke="white" stroke-width="2" fill="none"/>
+<rect x="493" y="415" width="23" height="27" rx="3"/><path d="M498 422h13m-13 6h13m-13 6h8" stroke="#529bdf" stroke-width="2"/>
+<path d="M497 542h16m-16 8h16m-16 8h16" stroke="white" stroke-width="4" stroke-dasharray=".1 7.9" stroke-linecap="round"/>
+<path d="M1027 442l2 31 8-8 7 13 6-4-7-13 12-1Z" fill="#17151d" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+</g></svg>

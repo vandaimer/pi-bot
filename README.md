@@ -1,10 +1,30 @@
 # PiBot Space
 
-Work with your Pi Roam agent on a local Ubuntu desktop. Keep the conversation on the left and the live desktop on the right, take over the mouse and keyboard, then hand control back to the agent.
+![PiBot Space illustration: a Pi Roam chat alongside a local Ubuntu desktop](docs/images/cover.png)
 
-PiBot connects **one private Pi Roam session to one existing Cua Space**. Nothing is connected until you authorize it. Designed for a single owner on Linux, PiBot neither provisions VMs nor isolates their network traffic.
+**Give your Pi Roam agent a local Ubuntu desktop.** Watch it use a browser, build a small web app and share a local preview. Take the mouse and keyboard when you need them, then hand control back.
+
+[Public beta · v0.2.1](https://github.com/vandaimer/pi-bot/releases/tag/v0.2.1) · [Install](#install-from-github) · [Requirements](#requirements) · [Security](SECURITY.md) · [Report a bug](https://github.com/vandaimer/pi-bot/issues/new) · [MIT](LICENSE)
+
+PiBot links **one private Pi Roam session to one existing Cua Space** with your explicit, persistent permission. It does not create VMs, isolate their network traffic or require a public tunnel. This beta is for a single owner on Linux. Real-world recovery and tool isolation are still being evaluated.
+
+## Install from GitHub
+
+**Before you install:** use a dedicated Linux account and a disposable Space without secrets or shared personal folders. Read the [requirements](#requirements) and [security boundaries](SECURITY.md). PiBot is not a host sandbox.
+
+1. In Pi Roam, open **Plugins → Add plugin**.
+2. Paste `https://github.com/vandaimer/pi-bot.git` into **Source** and select **Look up**.
+3. Review the source and permissions, verify **PiBot Space 0.2.1** and select **Install**.
+4. Open **PiBot** from Home or Switch app. Choose the running Space. Review the persistent shell, desktop and preview grant, then select **Authorize and connect**. No session ID or restart is required.
+5. Confirm that only the owner can message the new session. Check for a live desktop, then try the prompt below. If a check fails, stop and see [Troubleshooting](#troubleshooting).
+
+The URL above tracks `main`. For the exact beta instead, use `git:github.com/vandaimer/pi-bot@tags/v0.2.1` as the source. A pinned tag does not receive branch updates.
+
+Alternatively, clone the repository or extract the source ZIP into a permanent folder on the Pi server. Enter the full path of the folder containing `plugin.json` as the source in step 2. Keep the folder in place while the plugin is installed.
 
 ## First connection
+
+![Choose a Space, authorize access, then work together in chat and on the desktop](docs/images/how-it-works.png)
 
 Open **PiBot** from Home, select a running Space and review the permission request. PiBot creates the private session for you. The screenshots below use a simulated Space named `demo`.
 
@@ -34,16 +54,6 @@ PiBot lists compatible local Spaces. Only running Spaces with accessible VM file
 
 This creates a new VM and may download an image. When the desktop is ready, select **Refresh list** in PiBot, choose the new Space and review the permission request. PiBot does not run this command for you.
 
-## Install from GitHub
-
-The `main` branch is a development preview of 0.2.1, not a tagged release. The full task workflow with a real Space is still being validated.
-
-1. In Pi Roam, open **Plugins → Add plugin**.
-2. Paste `https://github.com/vandaimer/pi-bot.git` into **Source** and select **Look up**.
-3. Review the source and permissions, verify **PiBot Space 0.2.1** and select **Install**.
-4. Open **PiBot** from Home or Switch app. Choose the running Space. Review the persistent shell, desktop and preview grant, then select **Authorize and connect**. No session ID or restart is required.
-5. Confirm that only the owner can message the new session. Check for a live desktop, then try the prompt below. If a check fails, stop and see [Troubleshooting](#troubleshooting).
-
 ## Try it
 
 Try “Open Google” in the linked chat. Choose **Split** to watch. **VM running** means the local VM process was verified, not that the display is streaming or the agent has control. The desktop toolbar shows who has control. **Unlink** revokes access after confirmation; it is not needed to retry.
@@ -53,8 +63,6 @@ For a local app preview, ask PiBot to start the app and give you a link. It shou
 > Create a small checklist app with sample data, open it in the browser and give me a local preview link.
 
 A request for a link tells the agent to use the local PiBot preview directly. Otherwise it should ask before forwarding. This is conversational guidance, not a confirmation dialog. No Radius account or public URL is needed. Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
-
-Alternatively, clone the repository or extract the source ZIP into a permanent folder on the Pi server. Enter the full path of the folder containing `plugin.json` as the source in step 2. Keep the folder in place while the plugin is installed.
 
 ## Optional operator checks
 
