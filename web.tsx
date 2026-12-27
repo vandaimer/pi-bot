@@ -4,9 +4,9 @@ import {attach,exchange,type Transfer} from "./manual.ts";
 import {defineFacet,int,oneOf,Translations,type SessionId} from '@earendil-works/pi-roam/v1';
 import {SessionFrame} from '@earendil-works/pi-roam/v1/web/coding';
 import {homePart,type HomeTileProps,type PixelGlyph} from '@earendil-works/pi-roam/v1/web/home';
-import {appView,homePath,usePageSlot,CheckRow,plugin,TerminalIcon,useHeld,useAction,useMe} from '@earendil-works/pi-roam/v1/web';
+import {appView,homePath,usePageSlot,CheckRow,plugin,TerminalIcon,useHeld,useWorkspace,useAction,useMe} from '@earendil-works/pi-roam/v1/web';
 import {SessionParts,sidePart} from '@earendil-works/pi-roam/v1/web/transcript';
-import {type CSSProperties,createContext,useContext,useLayoutEffect,useEffect,useRef,useState} from 'react';
+import {type CSSProperties,createContext,useCallback,useContext,useLayoutEffect,useEffect,useRef,useState} from 'react';
 import {switchesPage} from '@earendil-works/pi-roam/v1/web/harness';
 import {setup,PiBotApp,type LobbyState,live,desktop,controls,names,Tools} from './contract.ts';
 import {pibot} from './plugin.ts';
@@ -45,6 +45,9 @@ const help:Record<string,string>={
  waiting:'Spaces found, but none are ready to connect. Check the status below.',
  setup:'Unable to verify Cua Spaces or account permissions. Check your local Cua installation.',
  existing:'This computer already has a binding. Review or revoke it before connecting another Space.',
+ missing:'This Pi instance cannot find the bound session. Check that you opened the right instance. If you deleted the session, disconnect to choose another Space.',
+ archived:'Restore the session in Pi Roam and refresh, or disconnect to choose another Space. Your VM is unchanged.',
+ unchecked:'PiBot could not verify the session. Refresh to try again, or disconnect to revoke access.',
  unavailable:'Unable to verify the original Space. Check that it is running. If you recreated the VM, do not reuse the previous binding.',
  revokeFailed:'Unable to confirm revocation. Check the binding before continuing.',
  failed:'The selection may have expired or the Space may have changed. Refresh the list before trying again.'
@@ -107,6 +110,14 @@ function Agents({space}:{space?:string}){
   </section>
  </details>;
 }
+// Follow the same workspace as SessionFrame, including when chat is hidden.
+// A reader losing access is a reason to recheck, never proof of deletion.
+function BoundChat({session,recheck}:{session:SessionId,recheck:()=>void}){
+ const held=useWorkspace(session,empty);
+ useEffect(()=>{if(held.kind==='unavailable')recheck()},[held.kind,recheck]);
+ if(held.kind==='unavailable')return <p role="status">Session unavailable. Checking access…</p>;
+ return <inApp.Provider value={true}><SessionFrame session={session}/></inApp.Provider>;
+}
 function Workspace(){
  const [share,setShare]=usePageSlot(chatShare,'desktop');
  const hold=useHeld(setup,{},empty),api=hold.kind==='ready'?hold.held:undefined;
@@ -114,25 +125,30 @@ function Workspace(){
  const [info,setInfo]=useState<LobbyState>(),[target,choose]=useState<LobbyState['spaces'][number]>(),[busy,setBusy]=useState(false);
  const [confirm,ask]=useState(false);
  const [reload,refresh]=useState(0);
+ // The connect/revoke reply already carries the next view, including errors.
+ const skipNextInspect=useRef(false);
+ const recheck=useCallback(()=>refresh(n=>n+1),[]);
  const [mode,setMode]=usePageSlot(displayMode,'workspace');
  useEffect(()=>{
-  if(!api)return;
+  if(!api||busy||confirm||target)return;
+  if(skipNextInspect.current){skipNextInspect.current=false;return}
   let stale=false;
   void overlap(ctx=>api.plain.inspect({},ctx)).then(r=>{if(!stale)setInfo(r.kind==='done'?r.value:{state:'failed',spaces:[]})},()=>{if(!stale)setInfo({state:'failed',spaces:[]})});
   return ()=>{stale=true};
- },[api,overlap,reload]);
+ },[api,overlap,reload,confirm,busy,target]);
  const watching=!target&&!busy&&!confirm&&info?.unavailable?.some(item=>item.reason==='creating'||item.reason==='starting');
  useEffect(()=>{
-  if(!watching||!api)return;
-  const timer=setTimeout(()=>{if(!document.hidden)refresh(n=>n+1)},5000);
-  const visible=()=>{if(!document.hidden)refresh(n=>n+1)};
+  if(!api||busy||confirm||target)return;
+  const visible=()=>{if(!document.hidden)recheck()};
+  const timer=watching||info?.state==='archived'||info?.state==='missing'?setTimeout(visible,5000):undefined;
+  window.addEventListener('focus',visible);
   document.addEventListener('visibilitychange',visible);
-  return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',visible)};
- },[watching,api,info]);
+  return ()=>{clearTimeout(timer);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible)};
+ },[watching,api,info,busy,confirm,target,recheck]);
  async function disconnect(){
   const session=info?.session,generation=info?.generation;
   if(!api||!session||!generation||!confirm||busy)return;
-  setBusy(true);
+  skipNextInspect.current=true;setBusy(true);
   try{
    const r=await overlap(ctx=>api.plain.revoke({session,generation},ctx));
    if(r.kind!=='done')throw Error();setInfo(r.value);
@@ -140,7 +156,7 @@ function Workspace(){
  }
  async function connect(){
   if(!target||!api||busy)return;
-  setBusy(true);
+  skipNextInspect.current=true;setBusy(true);
   try{
    const r=await overlap(ctx=>api.plain.connect({...target!,consent:'persistent-agent-access'},ctx));
    if(r.kind!=='done')throw Error();setInfo(r.value);
@@ -163,12 +179,12 @@ function Workspace(){
    <h1>Revoke access?</h1><p>The agent will lose access to this Space and local previews will close. Your chat and VM will stay intact. Processes already running in the VM may continue.</p>
    <div className={styles.actions}><button disabled={busy} onClick={()=>ask(false)}>Cancel</button><button disabled={busy} onClick={()=>void disconnect()}>{busy?'Revoking…':'Revoke access'}</button></div>
   </section></div>:session?<div className={styles.layout} data-mode={mode} style={{'--share':`${share}%`} as CSSProperties}>
-   <div className={styles.chat} hidden={mode==='desktop'}><inApp.Provider value={true}><SessionFrame session={session}/></inApp.Provider></div>
+   <div className={styles.chat} hidden={mode==='desktop'}><BoundChat key={session} session={session} recheck={recheck}/></div>
    {mode==='split'&&<Divider width={share} save={setShare}/>}
    {mode!=='chat'&&<div className={styles.screen}><Panel key={session} session={session}/></div>}
   </div>:<div className={styles.start}><section className={styles.card}>
    <small><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M2 4h20v13H2z M12 17v4M8 21h8"/></svg> Local computer</small>
-   <h1>{target?'Connect to '+target.ref.slice(6)+'?':'Choose your Space'}</h1>
+   <h1>{target?'Connect to '+target.ref.slice(6)+'?':info?.state==='archived'?'Session archived':info?.state==='missing'?'Session not found':info?.session?'Connection unavailable':'Choose your Space'}</h1>
    {target?<>
     <p>PiBot will create a private session. Until you revoke access, its agent can run commands, view the desktop and open local previews on this Space.</p>
     <p>Use a VM without credentials, personal folders or another controller. A private session does not restrict other Pi tools.</p>
@@ -191,7 +207,7 @@ function Workspace(){
      <code className={styles.example} dir="ltr">~/.local/bin/cua-spaces --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop</code>
      <p>Once the desktop is ready, select <strong>Refresh list</strong> here. Connecting requires your approval.</p>
     </details>}
-    <button className={styles.refresh} disabled={!api||!info} onClick={()=>{setInfo(undefined);refresh(n=>n+1)}}>Refresh list</button>
+    <button className={styles.refresh} disabled={!api||!info} onClick={()=>{setInfo(undefined);refresh(n=>n+1)}}>{info?.session?'Refresh connection':'Refresh list'}</button>
    </>}
   </section></div>}
  </main>;

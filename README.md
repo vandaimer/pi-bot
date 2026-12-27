@@ -62,6 +62,13 @@ Setup stores the binding outside the project under `~/.local/share/pibot/space-v
 
 The left side uses Pi Roam’s native session frame, including its composer and session views. The desktop is on the right. Drag the divider or use the arrow keys to resize; double-click to reset. Choose **Chat** (chat only), **Split** (both) or **Desktop** (desktop only). The view is remembered. Hiding the desktop stops this view’s frame requests; it does not pause the agent or return manual control. Open the PiBot menu to see the current agent and linked Space. Narrow screens stack the desktop above the conversation. Compatibility with individual extensions must be tested separately.
 
+### Session lifecycle
+
+- **Disconnect → Revoke access** ends the binding without deleting the chat or VM. Use this before uninstalling. Pi Roam preserves plugin data, including Global tool switches, across reinstallations.
+- **Archive** keeps the binding. Restore the session in Pi Roam or disconnect to choose another Space. Archiving is not revocation.
+- **Delete** permanently removes the chat. When PiBot is loaded and receives the deletion event, it closes the matching runtime and clears its binding. The VM is not deleted.
+- **Session not found** can mean the session was deleted while PiBot was absent, or that a different Pi instance shares the same Linux home directory. Check the instance before disconnecting. PiBot never revokes automatically just because a lookup returned no session.
+
 ## Owner controls
 
 Open PiBot Space in the bound session. Looking does not stop the agent. Take over to block new agent operations and request cancellation of active work and local previews. Wait until idle, then click the desktop to focus. The manual choice persists across reloads. Returning control explicitly restores access. A read-only PNG fallback does not support input or clipboard.

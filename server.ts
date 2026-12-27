@@ -1,7 +1,9 @@
 import {choice} from './choice.ts';
 import {allow,contribute,untilAborted,constant,defineFacet,deny} from '@earendil-works/pi-roam/v1';
 import {switchesValue} from '@earendil-works/pi-roam/v1/harness';
-import {sessionOf,type SessionId} from '@earendil-works/pi-roam/v1';
+import {sessionOf,type SessionId,type Ctx,type PiRoamPrincipal} from '@earendil-works/pi-roam/v1';
+import {SessionRemoved} from '@earendil-works/pi-roam/v1/server/sessions';
+import {recovery} from './recovery.ts';
 import {SessionWorkspace} from '@earendil-works/pi-roam/v1/sessions';
 import {onboarding} from './onboarding.ts';
 import {admitOwner,Things,makeWorkspace} from '@earendil-works/pi-roam/v1/server';
@@ -14,28 +16,47 @@ const switches=pibot.thingValue(Tools,'switches',switchesValue(names));
 export default defineFacet(host=>{
  serveToolSwitches(host,Tools,names,switches);
  const wizard=onboarding();
- let pin=policy(),app=runtime(pin,execute,choice()),disposed=false;
- function inspect(){
-  if(!pin.session)return wizard.list();
-  return {state:pin.match()?'bound':'unavailable',ref:spaceRef,generation:pin.generation,session:pin.session as SessionId,spaces:[]};
+ let pin=policy(),saved=choice(),app=runtime(pin,execute,saved),disposed=false;
+ function reload(){
+  app.dispose();pin=policy();saved=choice();app=runtime(pin,execute,saved);
  }
- host.serve(setup,()=>({inspect:()=>inspect(),revoke:({session,generation},ctx)=>{
+ const sessions=recovery(()=>disposed?undefined:pin,(session,generation)=>{
+  // Do not automatically unlink a missing, unsafe or unrelated consent file.
+  // A confirmed removal still invalidates all capabilities of this runtime.
+  if(saved.read()===null||!wizard.revoke(session,generation)){app.dispose();return false}
+  reload();return true;
+ });
+ function check(ctx:Ctx<PiRoamPrincipal>){
+  return sessions.check(async session=>{
+   const things=await ctx.get(Things,{});
+   return things.archivedOf({workspaces:[session as SessionId]},ctx);
+  },ctx.abortSignal);
+ }
+ async function inspect(ctx:Ctx<PiRoamPrincipal>){
+  const start=pin,status=await check(ctx);
+  if(!pin.session)return wizard.list();
+  const state=start!==pin?'unchecked':status==='live'?(pin.match()?'bound':'unavailable'):status;
+  return {state,ref:spaceRef,generation:pin.generation,session:pin.session as SessionId,spaces:[]};
+ }
+ host.serve(setup,()=>({inspect:(_,ctx)=>inspect(ctx),revoke:({session,generation},ctx)=>{
   if(disposed||ctx.principal?.kind!=='person'||session!==pin.session||generation!==pin.generation||!wizard.revoke(session,generation))return {state:'revokeFailed',spaces:[]};
-  app.dispose();pin=policy();app=runtime(pin,execute,choice());return inspect();
+  reload();return inspect(ctx);
  },connect:async({ref,ticket,consent},ctx)=>{
   const who=ctx.principal;
-  if(disposed||pin.session||who?.kind!=='person')return inspect();
+  if(disposed||pin.session||who?.kind!=='person')return inspect(ctx);
   const session=await wizard.connect(ref,ticket,consent==='persistent-agent-access',async()=>{
    const things=await ctx.get(Things,{});
    const made=await makeWorkspace(things,SessionWorkspace,{workspace:await things.pi({},ctx),name:'PiBot · '+ref.slice(6),
     input:{shared:false,location:null,nameFromFirstMessage:false},by:{kind:'person',person:who.person}},ctx);
-   if(disposed||ctx.signal?.aborted)throw Error('Cancelled');
+   if(disposed||ctx.abortSignal?.aborted)throw Error('Cancelled');
    return sessionOf(made.workspace);
   });
   if(!session||disposed)return {state:'failed',spaces:[]};
-  app.dispose();pin=policy();app=runtime(pin,execute,choice());return inspect();
+  // A session removed during creation is reported as missing, not connected.
+  reload();return inspect(ctx);
  }}),{admit:admitOwner,untraced:true});
  contribute(host,pibot.id('preview-lifetime'),self=>{
+  self.contribute(SessionRemoved,async session=>{sessions.removed(session)});
   self.onLive(async ctx=>{try{await untilAborted(ctx)}finally{disposed=true;app.dispose()}});
  });
  host.serve(preview,(_params,_principal,{session})=>({forward:args=>app.ports.run(session,args)}),
