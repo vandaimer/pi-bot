@@ -1,8 +1,10 @@
+import {SpacePicker} from './space-picker.tsx';
+import {pickerView} from './picker-view.ts';
 import {displayIssues} from './display-issues.ts';
 import {connectInput,manualLabel} from './input-session.ts';
 import {Agents,SpaceGuide} from './features-web.tsx';
 import {workspaceView} from './workspace-view.ts';
-import {inspectionFailure} from './connection.ts';
+import {inspectionFailure,unavailableHint} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
 import styles from './panel.module.css';
 import {attach,exchange,type Transfer} from "./manual.ts";
@@ -38,36 +40,6 @@ function Computer(){
  const me=useMe();
  return me?.kind==='person'&&me.owner?<Workspace/>:<p>Only the owner of this Pi can open PiBot.</p>;
 }
-const spaceIssues={
- creating:['Creating','Waiting for Cua to finish creating this VM.'],
- starting:['Starting','Waiting for Cua to report this Space as running.'],
- stopped:['Stopped','Start this Space in Cua, then refresh the list.'],
- inactive:['VM not running','Start the original Space in Cua, then refresh.'],
- unverified:['VM status unverified','Check the VM and its permissions in Cua, then refresh.'],
- runtime:['VM files unavailable','PiBot cannot verify the original Space. Check the account, home directory and permissions.'],
- recordMissing:['Record not found','Cua reports this VM ready, but PiBot cannot find its creation record. Check that Pi Roam and Cua use the same account and CUA_HOME.'],
- recordDenied:['Record access denied','Cua reports this VM ready, but Pi Roam cannot read its creation record. Check the account and file permissions.'],
- recordInvalid:['Unreadable record','PiBot could not read a regular JSON file for this VM. Do not edit the record or recreate the VM.'],
- recordMismatch:['Name mismatch','The name in the creation record does not match the Space selected by Cua.'],
- guestOS:['Guest OS not verified','PiBot expected os_type=linux in the VM record. This check is about the guest, not the Mac.'],
- guestAddress:['Guest address not verified','Cua reports a ready local VM, but its record does not specify 127.0.0.1. PiBot cannot verify this address yet. Do not edit the record.'],
- creationId:['Instance identity unavailable','Cua reports a ready VM, but PiBot cannot verify a creation ID or a compatible instance token. Keep the VM and check the Cua version. Do not share the record.'],
- creationTime:['Creation time unavailable','Cua reports a ready VM, but its record lacks a valid created_at. Keep the existing VM.'],
- unknown:['Identity not verified','Keep the existing Space. PiBot cannot verify its creation identity.']
-};
-const help:Record<string,string>={
- unsupportedHost:'This beta can’t connect to local Spaces on this operating system.',
- empty:'No compatible Spaces found. Start an existing Space or create a new one in Cua, then refresh this list.',
- waiting:'Spaces found, but none are ready to connect. Check the status below.',
- cliMissing:'PiBot can’t find the Cua CLI. Install cua for the account running Pi Roam, then refresh.',
- incompatible:'Cua records found, but none match a local Ubuntu VM. Containers and remote Spaces are not supported. Check the VM name and metadata permissions.',
- setup:'Check cua sb ls --local --json and the private binding directory. Check the account and permissions.',
- existing:'This computer already has a binding. Review or revoke it before connecting another Space.',
- unavailable:'Unable to verify the original Space. Check that it is running. If you recreated the VM, do not reuse the previous binding.',
- unreachable:'Connection check failed. PiBot will retry automatically. No action was repeated.',
- revokeFailed:'Unable to confirm revocation. Check the binding before continuing.',
- failed:'The selection may have expired or the Space may have changed. Refresh the list before trying again.'
-};
 const chatShare=plugin('pibot.space').pageSlot<number>('chat-share',{
  initial:38,stored:{version:1,schema:int({min:26,max:62})}
 });
@@ -137,7 +109,8 @@ function Workspace(){
   },failed);
   return ()=>{stale=true};
  },[api,overlap,reload,paused]);
- const {unsupported,session,badge,watching,delay,guideState}=workspaceView(info);
+ const view=workspaceView(info);
+ const {unsupported,session,badge,delay,guideState}=view;
  useEffect(()=>{
   if(!api||paused||unsupported)return;
   const visible=()=>{if(!document.hidden)recheck()};
@@ -187,32 +160,17 @@ function Workspace(){
    {mode!=='chat'&&<div className={styles.screen}><Panel key={session} session={session}/></div>}
   </div>:<div className={styles.start}><section className={styles.card}>
    <small><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M2 4h20v13H2z M12 17v4M8 21h8"/></svg> Local computer</small>
-   <h1>{unsupported?'Unsupported host':target?'Connect to '+target.ref.slice(6)+'?':badge?.title??(info?'Choose your Space':'Checking connection…')}</h1>
    {target?<>
+    <h1>Connect to {target.ref.slice(6)}?</h1>
     <p>PiBot will create a private session. Until you revoke access, its agent can run commands, view the desktop and open local previews on this Space.</p>
     <p>Use a VM without credentials, personal folders or another controller. PiBot blocks other agent tools while linked. Keep host permissions off even after unlinking.</p>
     <div className={styles.actions}><button disabled={busy} onClick={()=>choose(undefined)}>Back</button><button className={styles.primary} disabled={busy} onClick={()=>void connect()}>{busy?'Connecting…':'Authorize and connect'}</button></div>
-   </>:unsupported?<>
-    <p role="status">{help[info!.state]}</p>
-    <p>Run Pi Roam and Cua under the same account on Linux or macOS with a local Ubuntu VM.</p>
-    <p>Keep your existing Space. Refreshing or reinstalling won’t change host support.</p>
-    <a className={styles.go} href="https://github.com/vandaimer/pi-bot#requirements" target="_blank" rel="noopener noreferrer">View requirements ↗</a>
-   </>:<>
-    <p role="status">{hold.kind==='failed'||hold.kind==='unavailable'?'PiBot service unavailable.':!info?'Checking for a linked computer…':badge?.hint??help[info.state]??'Select a running Space below, or create a new one in Cua and refresh the list.'}</p>
-    {badge&&<div className={styles.recovery}>
-     <strong>{info?.state==='unchecked'?'Last linked to':'Still linked to'} {info?.ref?.slice(6)}</strong>
-     <p>Retrying won’t create a new session or change permissions. Unlink only if you want to revoke access.</p>
-     <small>Checking automatically while this page is visible.</small>
-    </div>}
-    {info?.spaces.map(item=><button key={item.ref} className={styles.row} onClick={()=>choose(item)}><i className={styles.dot}/><strong>{item.ref.slice(6)}</strong><span>Linux · Running</span><svg width="16" height="16" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M6 3l5 5-5 5"/></svg></button>)}
-    {info?.unavailable?.map(({ref,reason})=><div key={ref} className={styles.issue}>
-     <div><strong>{ref.slice(6)}</strong><span>{spaceIssues[reason][0]}</span></div>
-     <p>{spaceIssues[reason][1]}</p>
-    </div>)}
-    {!paused&&watching&&<small>Checking again every 5 seconds</small>}
-    <SpaceGuide state={guideState}/>
-    <button className={badge?styles.primary:styles.refresh} disabled={!api||!info} onClick={()=>{if(!badge)setInfo(undefined);recheck()}}>{info?.session?'Retry connection':'Refresh list'}</button>
-   </>}
+   </>:<SpacePicker
+    model={pickerView(info,view,hold.kind,!paused)}
+    guide={<SpaceGuide state={guideState}/>}
+    select={ref=>choose(info?.spaces.find(item=>item.ref===ref))}
+    refresh={()=>{if(!badge)setInfo(undefined);recheck()}}
+   />}
   </section></div>}
  </main>;
 }
@@ -268,7 +226,7 @@ function Panel({session}:{session:SessionId}){
   </div>
   {held&&!available&&view.state!=='connecting'&&<section className={styles.guide}>
    <strong>{view.state==='unavailable'?'Check your Space':'Work in PiBot'}</strong>
-   <p>{view.state==='unavailable'?help.unavailable:'Open the app to choose a Space or resume the connected session.'}</p>
+   <p>{view.state==='unavailable'?unavailableHint:'Open the app to choose a Space or resume the connected session.'}</p>
    <a className={styles.go} href={homePath([],PiBotApp)}>Open PiBot →</a>
   </section>}
   {available&&active&&<Surface report={setImage} key={human&&!busy&&!pending?'manual':'observe'} session={session} manual={human&&!busy&&!pending}/>}
