@@ -99,15 +99,17 @@ export async function execute(job:Job,signal:AbortSignal){
   return {...empty('finished'),data:png.toString('base64')};
  }finally{await rm(dir,{recursive:true,force:true})}
 }
-export function streamProcess(){
+export function streamProcess(ownsLease:()=>boolean){
  if(!current?.match()||!desktopPath||!validRef(spaceRef))throw Error('Unavailable Space');
  const pin=current;
  const child=spawn(process.execPath,[desktopPath,spaceRef,cliPath],
   {cwd:home,shell:false,env:cuaEnv(home),stdio:['pipe','pipe','pipe','ipc']});
  // A failed MCP channel cannot release a held modifier. Authorize a single
  // cleanup connection only while the original manual grant is still valid.
- child.once('message',message=>{
-  const allowed=message==='release'&&current===pin&&pin.match()&&choice(root).read()===false;
+ let stage='release';
+ child.on('message',message=>{
+  const allowed=!!stage&&message===stage&&ownsLease()&&current===pin&&pin.match()&&choice(root).read()===false;
+  stage=allowed&&stage==='release'?'confirm':'';
   if(child.connected)child.send(allowed,()=>{});
  });
  return child as ChildProcessWithoutNullStreams;

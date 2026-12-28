@@ -8,18 +8,30 @@ import {setTimeout as delay} from 'node:timers/promises';
 const displayTools=['screenshot','move_cursor','mouse_down','mouse_up','key_down','key_up','hotkey','scroll','clipboard_get','clipboard_set'];
 const permissions='computer:screenshot,computer:click,computer:key,computer:hotkey,computer:scroll,computer:clipboard';
 class DisplayError extends Error{}
+// Track even initializing and release-only connections until the child closes.
+const sessions=new Set();
+let stopping=false;
 export async function connect(cli,ref,browser=false){
+ if(stopping)throw new DisplayError('connect');
  if(!isAbsolute(cli)||!/^local:[a-z][a-z0-9-]{0,62}$/.test(ref))throw new DisplayError('target');
  const tools=browser?['window_open']:displayTools;
  const child=spawn(cli,['mcp','--permissions',browser?'computer:window':permissions,'--sandbox',ref],{stdio:['pipe','pipe','ignore'],shell:false});
  let count=0,ended=false,buffer='';const pending=new Map();
+ const closed=Promise.withResolvers();let force;
+ function kill(){child.kill('SIGKILL')}
  function close(){
-  if(ended)return;ended=true;
+  if(ended)return closed.promise;
+  ended=true;
   for(const entry of pending.values())entry.reject(new DisplayError('connect'));
   pending.clear();child.stdin.end();child.kill('SIGTERM');
-  setTimeout(()=>child.kill('SIGKILL'),500).unref();
+  force=setTimeout(kill,500);
+  return closed.promise;
  }
- child.on('error',close);child.on('close',close);child.stdin.on('error',close);child.stdout.on('error',close);
+ const session={close,kill};sessions.add(session);
+ child.once('close',()=>{
+  close();clearTimeout(force);sessions.delete(session);closed.resolve();
+ });
+ child.on('error',close);child.stdin.on('error',close);child.stdout.on('error',close);
  child.stdout.setEncoding('utf8');child.stdout.on('data',part=>{
   if(ended)return;buffer+=part;
   let end;
@@ -195,18 +207,34 @@ async function run(ref,cli,browser){
   epoch++;await queue;
   try{
    await device.cleanup(async()=>{
-    if(!process.connected)return;
-    const answer=Promise.withResolvers();
-    process.once('message',answer.resolve);
-    process.send('release',error=>{if(error)answer.resolve(false)});
-    if(await Promise.race([answer.promise,delay(500,false)]))return connect(cli,ref);
+    async function authorized(stage){
+     if(!process.connected)return false;
+     const answer=Promise.withResolvers();
+     process.once('message',answer.resolve);
+     process.send(stage,error=>{if(error)answer.resolve(false)});
+     return await Promise.race([answer.promise,delay(500,false)])===true;
+    }
+    if(!await authorized('release'))return;
+    const backup=await connect(cli,ref);
+    if(await authorized('confirm'))return backup;
+    backup.close();
    });
   }finally{client.close()}
  }
 }
 if(import.meta.main){
- run(process.argv[2],process.argv[3],process.argv[4]==='browser').then(()=>process.exit(),error=>{
+ async function finish(status){
+  if(stopping)return;
+  stopping=true;
+  // Allow escalation and reaping before the adapter's 1500 ms hard stop.
+  await Promise.race([Promise.all(Array.from(sessions,s=>s.close())),delay(1000)]);
+  process.exit(status);
+ }
+ process.on('SIGTERM',()=>finish(143));
+ process.on('exit',()=>{for(const session of sessions)session.kill()});
+ run(process.argv[2],process.argv[3],process.argv[4]==='browser').then(()=>finish(0),error=>{
+  if(stopping)return;
   const code=error instanceof DisplayError?error.message:stage;
-  process.stdout.write('!'+code+'\n',()=>process.exit(1));
+  process.stdout.write('!'+code+'\n',()=>finish(1));
  });
 }

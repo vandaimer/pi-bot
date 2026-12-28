@@ -1,14 +1,14 @@
 import {stream} from './stream.ts';
 import type {gate} from './gate.ts';
 export function handover(agent:ReturnType<typeof gate>,start=stream){
- let feed:ReturnType<typeof stream>|undefined;
+ let feed:ReturnType<typeof stream>|undefined,draining:Promise<void>|undefined;
  // A side panel and the full app may observe at once; share the in-flight
  // frame, never a cached screenshot or a manual input lease.
  let pending:{feed:ReturnType<typeof stream>,frame:Promise<string>}|undefined;
  function revoke(){
   pending=undefined;
   const old=feed;feed=undefined;
-  old?.release();old?.close();
+  if(old){draining=old.ended;old.release();old.close()}
  }
  function observe(v:ReturnType<typeof agent.status>){
   // An unrelated session must neither acquire nor interrupt the owner's lease.
@@ -26,15 +26,29 @@ export function handover(agent:ReturnType<typeof gate>,start=stream){
    const v=agent.access(s,op,nonce);observe(v);return v;
   },
   issue(s:string){return observe(agent.status(s))?feed?.issue||'helper':'access'},
-  async frame(s:string){
+  async frame(s:string,refresh?:()=>Promise<void>|undefined){
    if(!observe(agent.status(s)))return '';
    try{
+    // A closing helper may still be releasing held input. Never let it
+    // send releases into a new controller's desktop.
+    if(feed?.closed||draining){
+     const same=agent.interval(),exit=feed?.ended??draining;
+     await exit;
+     if(draining===exit)draining=undefined;
+     if(!same()||!observe(agent.status(s)))return '';
+    }
     if(!feed||feed.closed)feed=start();
     const current=feed;
     if(pending?.feed!==current)pending={feed:current,frame:current.frame()};
     const request=pending;
     let frame='';
-    try{frame=await request.frame}finally{if(pending===request)pending=undefined}
+    // Consume every probe result, including a brief outage during a long pull.
+    const watch=refresh?setInterval(async()=>{
+     try{await refresh()}catch{if(current===feed)revoke();return}
+     if(current===feed&&pending===request)observe(agent.status(s));
+    },900):undefined;
+    watch?.unref();
+    try{frame=await request.frame}finally{clearInterval(watch);if(pending===request)pending=undefined}
     return observe(agent.status(s))&&current===feed&&!current.closed?frame:'';
    }catch{return ''}
   },

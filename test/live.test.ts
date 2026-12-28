@@ -47,3 +47,25 @@ test('desktop failures expose only fixed stage codes; no session or input fallba
   panel.access('a','stop','');assert.equal(panel.input('a','','claim'),'');
  }
 });
+
+test('brief readiness loss invalidates a delayed frame even if Cua recovers',async t=>{
+ t.mock.timers.enable({apis:['setInterval']});
+ let valid=true,closed=false;
+ const late=Promise.withResolvers<string>();
+ const panel=handover(gate('a',()=>valid,async()=>empty('finished')),()=>({closed:false,frame:()=>late.promise,close(){closed=true},release(){}} as any));
+ const frame=panel.frame('a',async()=>{valid=false});
+ t.mock.timers.tick(900);await Promise.resolve();assert.ok(closed);
+ valid=true;late.resolve('stale');assert.equal(await frame,'');
+});
+
+test('handback invalidates cleanup permission and a replacement feed waits for helper exit',async()=>{
+ const panelChild=()=>Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill(){}});
+ const first=panelChild(),second=panelChild();let starts=0,owns=()=>false;
+ const panel=handover(gate('a',()=>true,async()=>empty('finished')),()=>stream(check=>{owns=check;return (++starts===1?first:second) as any}));
+ const frame=panel.frame('a');first.stdout.write('iVBORw0KGgoAAAAA\n');await frame;
+ const stopped=panel.access('a','stop','');assert.ok(panel.input('a','','claim'));
+ first.stdout.write('!input\n');assert.ok(owns());
+ panel.access('a','enable',stopped.nonce);panel.access('a','stop','');assert.ok(!owns());
+ const next=panel.frame('a');assert.equal(starts,1);first.emit('close');await Promise.resolve();
+ assert.equal(starts,2);second.stdout.write('iVBORw0KGgoAAAAA\n');assert.ok(await next);second.emit('close');
+});

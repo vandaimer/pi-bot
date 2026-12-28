@@ -72,13 +72,8 @@ export default defineFacet(host=>{
   if(session!==bound.session)return {data:'',issue:'access'};
   await bound.refresh();
   if(active!==app)return {data:'',issue:'access'};
-  // While the first frame is pending, keep checking actual Cua readiness.
-  // Never extend a stale grant to accommodate a slow stream startup.
-  const watch=setInterval(()=>{void bound.refresh()},900);watch.unref();
-  try{
-   const data=await active.panel.frame(session);
-   return {data,issue:data?'':active.panel.issue(session)};
-  }finally{clearInterval(watch)}
+  const data=await active.panel.frame(session,bound.refresh);
+  return {data,issue:data?'':active.panel.issue(session)};
  },input:async({session,key,body})=>app.panel.input(session,key,body),
   clipboard:({session,key,op,text})=>app.panel.clipboard(session,key,op,text)}),{admit:admitOwner,untraced:true});
  host.serve(desktop,()=>({open:async({session})=>{const active=app;if(session===pin.session)await pin.refresh(true);return active.show(session)}}),{admit:admitOwner,untraced:true});

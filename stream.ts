@@ -3,11 +3,13 @@ import {streamProcess} from './adapter.ts';
 import {control} from './control.ts';
 import {plainText} from './manual.ts';
 export function stream(start=streamProcess){
- const child=start();let issue='helper',closed=false,buf='',last=Date.now(),waiting:((value:string)=>void)|undefined;
+ const done=Promise.withResolvers<void>();
+ let owner='';
+ const child=start(()=>lease.owns(owner));let issue='helper',closed=false,buf='',last=Date.now(),waiting:((value:string)=>void)|undefined;
  let seq=0,pending:{id:string,finish:(value:string)=>void}|undefined;
  const lease=control(rows=>send(JSON.stringify(rows)),()=>{
   pending?.finish('');send('clear');
- });
+ },()=>send('barrier'));
  function send(s:string,transfer=false){
   if(closed||!child.stdin.writable)return false;
   // write(false) has still queued the bytes; do not retry an accepted transfer.
@@ -15,10 +17,12 @@ export function stream(start=streamProcess){
  }
  function close(){
   if(closed)return;closed=true;clearInterval(timer);pending?.finish('');waiting?.('');waiting=undefined;buf='';
-  child.stdin.end('[]\n');const kill=setTimeout(()=>child.kill('SIGKILL'),6500);kill.unref();
+  child.stdin.end('[]\n');
+  const stop=setTimeout(()=>child.kill('SIGTERM'),5500),kill=setTimeout(()=>child.kill('SIGKILL'),7000);
+  stop.unref();kill.unref();void done.promise.then(()=>{clearTimeout(stop);clearTimeout(kill)});
  }
  const timer=setInterval(()=>{lease.expire();if(Date.now()-last>10000){issue='timeout';close()}},400);
- child.on('error',close);child.on('close',close);child.stdin.on('error',close);child.stderr.resume();
+ child.on('error',close);child.on('close',()=>{done.resolve();close()});child.stdin.on('error',close);child.stderr.resume();
  async function clipboard(key:string,op:'read'|'write'|'copy'|'copyTerminal',text:string){
   if(closed||!lease.owns(key)||pending||!((op==='read'||op==='copy'||op==='copyTerminal')?text==='':op==='write'&&plainText(text)))return '';
   const id=({read:'r',write:'w',copy:'c',copyTerminal:'t'}[op])+(++seq);
@@ -48,12 +52,14 @@ export function stream(start=streamProcess){
   }
   if(buf.length>3000000)close();
  });
- return {get issue(){return closed?issue:''},get closed(){return closed},close,release:lease.release,owns:lease.owns,clipboard,
+ return {ended:done.promise,get issue(){return closed?issue:''},get closed(){return closed},close,release:lease.release,owns:lease.owns,clipboard,
   input:(key:string,body:string)=>{
    if(closed)return '';
    if(body==='barrier')return lease.owns(key)&&send('barrier')?key:'';
    if(body==='reset'&&lease.owns(key))pending?.finish('');
-   return lease.request(key,body);
+   const result=lease.request(key,body);
+   if(body==='claim'&&result)owner=result;
+   return result;
   },
   frame:async()=>{
    if(closed||waiting)return '';

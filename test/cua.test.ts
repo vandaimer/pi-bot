@@ -51,16 +51,16 @@ test('CLI-only desktop: private MCP session, pinned ref, image, input, clipboard
  child.stdin.write('[[5,1,0,0],[4,1,65],[4,0,65],[5,0,0,0]]\nbarrier\nw1:SGVsbG8=\nr2:\n');
  assert.equal((await output.next()).value,'w1:ok');assert.equal((await output.next()).value,'r2:SGVsbG8=');
  child.stdin.end();assert.equal((await once(child,'close'))[0],0);
- for(const allow of [false,true]){
+ for(const allow of [false,true,'revoked']){
   const log=join(home,String(allow));
   const lost=spawn(process.execPath,[helper,ready.id,cli],{stdio:['pipe','pipe','pipe','ipc'],env:{LOG_CALLS:log}});
   t.after(()=>lost.kill());const done=once(lost,'close');
-  lost.once('message',message=>{assert.equal(message,'release');lost.send(allow)});
+  let stage='release';lost.on('message',message=>{assert.equal(message,stage);lost.send(allow===true||allow==='revoked'&&stage==='release');stage='confirm'});
   const reply=createInterface({input:lost.stdout})[Symbol.asyncIterator]();
   lost.stdin.write('f\n');assert.equal((await reply.next()).value,png);
   lost.stdin.write('[[4,1,65505]]\n');assert.equal((await reply.next()).value,'!input');
   lost.stdin.end();await done;
-  assert.equal(readFileSync(log,'utf8'),'computer_screenshot computer_key_down '+(allow?'computer_key_up ':''));
+  assert.equal(readFileSync(log,'utf8'),'computer_screenshot computer_key_down '+(allow===true?'computer_key_up ':''));
  }
  const launch=spawn(process.execPath,[helper,ready.id,cli,'browser']);launch.stdin.end('https://example.org/');
  assert.equal((await once(launch,'close'))[0],0);
