@@ -16,7 +16,7 @@ const script=fileURLToPath(new URL('../scripts/setup.ts',import.meta.url));
 function fixture(t:TestContext){
  const home=mkdtempSync(join(tmpdir(),'space-setup-'));
  t.after(()=>rmSync(home,{recursive:true,force:true}));
- const config=paths(home),{root,stateDir,cliPath}=config;
+ const config=paths(home),{root,stateDir}=config,cliPath=join(home,'.local/bin/cua');
  const metadata=join(stateDir,'demo.json'),pin=join(root,'space-pin.json'),consent=join(root,'space-consent.json');
  mkdirSync(join(home,'.cua/vmm/qemu/demo'),{recursive:true});
  mkdirSync(stateDir,{recursive:true});mkdirSync(dirname(cliPath),{recursive:true});
@@ -251,4 +251,36 @@ test('stale running metadata cannot authorize or retain access to a missing VM p
  assert.equal(readBinding(config).generation,loaded.generation);assert.equal(saved.read(),false);
  unlinkSync(file);assert.equal(loaded.match(),true);assert.equal(saved.read(),false);
  writeFileSync(file,'unverified');assert.ok(wizard.revoke(session,loaded.generation));
+});
+
+test('one picker detects a new cua CLI and a newly created Space without restarting',async t=>{
+ const {config,metadata,cliPath,root}=fixture(t),wizard=onboarding(config);
+ unlinkSync(cliPath);unlinkSync(metadata);rmSync(config.stateDir,{recursive:true});
+ assert.equal(wizard.list().state,'cliMissing');
+ const marker=join(dirname(cliPath),'executed');writeFileSync(cliPath,`#!/bin/sh\ntouch ${marker}`,{mode:0o700});
+ assert.equal(wizard.list().state,'empty');mkdirSync(config.stateDir);
+ writeFileSync(metadata,JSON.stringify({...meta,runtime_type:'runc'}));assert.equal(wizard.list().state,'incompatible');
+ writeFileSync(metadata,JSON.stringify(meta));const {ticket}=wizard.list().spaces[0];
+ assert.equal(config.cliPath,cliPath);assert.ok(!existsSync(marker));unlinkSync(cliPath);
+ assert.equal(await wizard.connect(ref,ticket,true,async()=>assert.fail()),'');assert.ok(!existsSync(root));
+});
+test('CLI discovery supports cua on the server PATH and the legacy binary, ignoring insecure paths',async t=>{
+ const {home,cliPath}=fixture(t);unlinkSync(cliPath);
+ const bin=join(home,'tools');mkdirSync(bin);const current=join(bin,'cua');
+ writeFileSync(current,'fixture',{mode:0o700});const legacy=join(dirname(cliPath),'cua-spaces');
+ writeFileSync(legacy,'fixture',{mode:0o700});
+ assert.equal(paths(home,'tools:.').cliPath,legacy);assert.equal(paths(home,bin).cliPath,current);
+ chmodSync(bin,0o777);assert.equal(paths(home,bin).cliPath,legacy);chmodSync(bin,0o700);
+ chmodSync(current,0o777);assert.equal(paths(home,bin).cliPath,legacy);
+ assert.equal(onboarding(paths(home)).list().state,'choose');
+});
+
+test('a linked account can recover after installing a missing cua binary',t=>{
+ const {home,bind,cliPath}=fixture(t);bind();unlinkSync(cliPath);
+ const code=`import {policy} from './adapter.ts';import {writeFileSync} from 'node:fs';import assert from 'node:assert/strict';
+ const loaded=policy();assert.equal(loaded.status(),'cliMissing');assert.equal(loaded.match(),false);
+ writeFileSync(process.env.HOME+'/.local/bin/cua','fixture',{mode:0o700});
+ assert.equal(loaded.status(),'ready');assert.equal(loaded.match(),true);`;
+ const result=spawnSync(process.execPath,['--import',new URL('./mock-runtime.ts',import.meta.url).href,'--input-type=module','-e',code],{cwd:new URL('../',import.meta.url),env:{HOME:home,PATH:dirname(cliPath)},encoding:'utf8'});
+ assert.equal(result.status,0,result.stderr);
 });

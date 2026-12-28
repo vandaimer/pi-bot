@@ -1,5 +1,10 @@
 # PiBot Space
 
+## Unreleased
+
+- Explain the Linux host requirement before setup. A macOS server now shows compatibility guidance instead of an empty picker or a refresh loop.
+- Detect `cua` and `cua-spaces` on Linux. Keep setup help visible even before the CLI is installed and retry discovery on refresh.
+
 ## [0.2.1] — Public beta
 
 - Keep host tools blocked in previously linked chats for the lifetime of the loaded plugin. A failed authorization check does not allow fallback to host tools.

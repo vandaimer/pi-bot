@@ -65,7 +65,7 @@ test('a different Pi store cannot clear a binding and an old removal cannot revo
  assert.equal(await check(async id=>{assert.equal(id,session);return []}),'missing');
  assert.equal(readBinding(config).generation,next);assert.equal(removed(session),true);
  assert.equal(readBinding(config).session,'');
- assert.equal(wizard.list().state,'setup');
+ assert.equal(wizard.list().state,'cliMissing');
 });
 
 test('unlink and replacement never turn the previous chat into an ordinary host session during this load',()=>{

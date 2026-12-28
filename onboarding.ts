@@ -1,3 +1,4 @@
+import {hostIssue} from './host.ts';
 import {qemuStatus} from './qemu.ts';
 import {randomUUID} from 'node:crypto';
 import {accessSync,constants,lstatSync,mkdirSync,readdirSync,statSync,unlinkSync,writeFileSync} from 'node:fs';
@@ -6,6 +7,7 @@ import {metadata,fingerprint,identity,paths,privateRoot,readBinding,validRef,val
 
 // Keep CLI setup and owner UI on the same exclusive, consent-first commit path.
 export function grantAccess(session:string,ref:string,config=paths(),expected?:string){
+ if(hostIssue())throw Error('Requires a Linux Pi server');
  const {root,cliPath,stateDir}=config;
  if(!validSession(session)||!validRef(ref)||!statSync(cliPath).isFile())throw Error('Invalid target');
  accessSync(cliPath,constants.X_OK);
@@ -23,18 +25,21 @@ function exists(file:string){
  try{lstatSync(file);return true}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return false;throw e}
 }
 export function onboarding(config=paths(),now=Date.now){
- const {root,cliPath,stateDir}=config;
+ const {root,stateDir}=config;
  function discover(){
   const spaces:{ref:string,hash:string}[]=[];
+  const issue=hostIssue();if(issue)return {state:issue,spaces};
   try{
    if(exists(root))privateRoot(root);
    if(['space-pin.json','space-consent.json'].some(f=>exists(join(root,f))||exists(join(root,'..',f))))return {state:'existing',spaces};
-   if(!statSync(cliPath).isFile())throw Error();accessSync(cliPath,constants.X_OK);
+   if(!config.cliPath)return {state:'cliMissing',spaces};
   }catch{return {state:'setup',spaces}}
+  let records=false;
   const unavailable:{ref:string,reason:'creating'|'starting'|'stopped'|'runtime'|'inactive'|'unverified'|'unknown'}[]=[];
   try{
    for(const name of readdirSync(stateDir).sort()){
     if(!name.endsWith('.json'))continue;
+    records=true;
     const ref='local:'+name.slice(0,-5);if(!validRef(ref))continue;
     try{
      const m=metadata(stateDir,ref);
@@ -50,7 +55,7 @@ export function onboarding(config=paths(),now=Date.now){
     }catch{/* skip unreadable, invalid or linked metadata */}
    }
   }catch(e){return {state:(e as NodeJS.ErrnoException).code==='ENOENT'?'empty':'setup',spaces}}
-  return {state:spaces.length?'choose':unavailable.length?'waiting':'empty',spaces,unavailable};
+  return {state:spaces.length?'choose':unavailable.length?'waiting':records?'incompatible':'empty',spaces,unavailable};
  }
  // A choice is valid only for this process and this exact VM. Authorization
  // consumes the entire set, including choices displayed by another open tab.

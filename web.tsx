@@ -45,9 +45,13 @@ const spaceIssues={
  unknown:['Not ready','Check this Space in Cua. PiBot cannot verify its state or identity yet.']
 };
 const help:Record<string,string>={
+ macHost:'Pi Roam is running on macOS. This beta can’t connect to a Space hosted on a Mac, even if the guest runs Ubuntu.',
+ unsupportedHost:'This beta can’t connect to local Spaces on this operating system.',
  empty:'No compatible Spaces found. Start an existing Space or create a new one in Cua, then refresh this list.',
  waiting:'Spaces found, but none are ready to connect. Check the status below.',
- setup:'Unable to verify Cua Spaces or account permissions. Check your local Cua installation.',
+ cliMissing:'PiBot can’t find the Cua CLI. Install cua for the Linux account running Pi Roam, then refresh.',
+ incompatible:'Cua records found, but none match a local Linux QEMU VM. Containers and remote Spaces are not supported. Check the VM name and metadata permissions.',
+ setup:'PiBot can’t read the local Space or binding directory. Check the Linux account and permissions.',
  existing:'This computer already has a binding. Review or revoke it before connecting another Space.',
  unavailable:'Unable to verify the original Space. Check that it is running. If you recreated the VM, do not reuse the previous binding.',
  unreachable:'Connection check failed. PiBot will retry automatically. No action was repeated.',
@@ -142,17 +146,18 @@ function Workspace(){
   },failed);
   return ()=>{stale=true};
  },[api,overlap,reload,confirm,busy,target]);
+ const unsupported=info?.state==='macHost'||info?.state==='unsupportedHost';
  const recovering=info?.state==='unreachable'||(!!info?.session&&info.state!=='bound');
  const watching=!target&&!busy&&!confirm&&info?.unavailable?.some(item=>item.reason==='creating'||item.reason==='starting');
  useEffect(()=>{
-  if(!api||busy||confirm||target)return;
+  if(!api||busy||confirm||target||unsupported)return;
   const visible=()=>{if(!document.hidden)recheck()};
   const delay=watching||info?.state==='archived'||info?.state==='missing'?5000:recovering||info?.state==='bound'?15000:0;
   const timer=delay?setTimeout(visible,delay):undefined;
   window.addEventListener('focus',visible);
   document.addEventListener('visibilitychange',visible);
   return ()=>{clearTimeout(timer);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible)};
- },[watching,recovering,api,info,busy,confirm,target,recheck]);
+ },[watching,recovering,api,info,busy,confirm,target,recheck,unsupported]);
  async function disconnect(){
   const session=info?.session,generation=info?.generation;
   if(!api||!session||!generation||!confirm||busy)return;
@@ -196,11 +201,16 @@ function Workspace(){
    {mode!=='chat'&&<div className={styles.screen}><Panel key={session} session={session}/></div>}
   </div>:<div className={styles.start}><section className={styles.card}>
    <small><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M2 4h20v13H2z M12 17v4M8 21h8"/></svg> Local computer</small>
-   <h1>{target?'Connect to '+target.ref.slice(6)+'?':badge?.title??(info?'Choose your Space':'Checking connection…')}</h1>
+   <h1>{unsupported?'Linux host required':target?'Connect to '+target.ref.slice(6)+'?':badge?.title??(info?'Choose your Space':'Checking connection…')}</h1>
    {target?<>
     <p>PiBot will create a private session. Until you revoke access, its agent can run commands, view the desktop and open local previews on this Space.</p>
     <p>Use a VM without credentials, personal folders or another controller. PiBot blocks other agent tools while linked. Keep host permissions off even after unlinking.</p>
     <div className={styles.actions}><button disabled={busy} onClick={()=>choose(undefined)}>Back</button><button className={styles.primary} disabled={busy} onClick={()=>void connect()}>{busy?'Connecting…':'Authorize and connect'}</button></div>
+   </>:unsupported?<>
+    <p role="status">{help[info!.state]}</p>
+    <p>Run Pi Roam and Cua on the same Linux machine with a local QEMU VM. You can use a browser on another computer to open that Linux Pi Roam instance.</p>
+    <p>Keep your existing Space. Refreshing or reinstalling won’t change host support.</p>
+    <a className={styles.go} href="https://github.com/vandaimer/pi-bot#requirements" target="_blank" rel="noopener noreferrer">View requirements ↗</a>
    </>:<>
     <p role="status">{hold.kind==='failed'||hold.kind==='unavailable'?'PiBot service unavailable.':!info?'Checking for a linked computer…':badge?.hint??help[info.state]??'Select a running Space below, or create a new one in Cua and refresh the list.'}</p>
     {badge&&<div className={styles.recovery}>
@@ -214,15 +224,16 @@ function Workspace(){
      <p>{spaceIssues[reason][1]}</p>
     </div>)}
     {watching&&<small>Checking again every 5 seconds</small>}
-    {(info?.state==='choose'||info?.state==='empty'||info?.state==='waiting')&&<details className={styles.createHelp}>
+    {info&&!info.session&&info.state!=='existing'&&<details key={info.state} className={styles.createHelp} open={info.state==='cliMissing'||info.state==='empty'||info.state==='incompatible'}>
      <summary>How to create a Space</summary>
-     <p>Create a separate Ubuntu desktop in Cua. Your existing Spaces stay intact.</p>
+     {info.state==='cliMissing'?<p>Follow the <a href="https://github.com/trycua/cua#readme" target="_blank" rel="noopener noreferrer">Cua installation guide</a>. Check <code>cua --version</code> on the Pi server. PiBot searches <code>~/.local/bin</code> and the server’s PATH. Restart Pi Roam if its PATH changed.</p>:<p>Create a separate Ubuntu desktop in Cua. Your existing Spaces stay intact.</p>}
      <ol>
       <li>On the Pi server, open a terminal as the Linux user who runs Pi Roam.</li>
       <li>Choose an unused name in place of <code>my-space</code> and run this Cua command:</li>
      </ol>
-     <code className={styles.example} dir="ltr">~/.local/bin/cua-spaces --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop</code>
+     <code className={styles.example} dir="ltr">cua --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop</code>
      <p>Once the desktop is ready, select <strong>Refresh list</strong> here. Connecting requires your approval.</p>
+     <p>Already created one? Run <code>cua sb ls --local</code> under the same account. Check that it is a Linux QEMU VM, not a container. You don’t need to recreate it to refresh.</p>
     </details>}
     <button className={badge?styles.primary:styles.refresh} disabled={!api||!info} onClick={()=>{if(!badge)setInfo(undefined);recheck()}}>{info?.session?'Retry connection':'Refresh list'}</button>
    </>}

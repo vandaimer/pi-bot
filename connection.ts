@@ -2,6 +2,7 @@
 export function connection(state:string){
  switch(state){
   case 'bound':return {label:'VM running',title:'VM verified. Open Split or Desktop to check the display and who has control.'};
+  case 'cliMissing':return {label:'Cua not found',title:'PiBot can’t find the Cua CLI',hint:'Install cua for the account running Pi Roam, then retry. Restart Pi Roam if its PATH changed.'};
   case 'inactive':return {label:'VM offline',title:'Your computer is offline',hint:'Start the original computer in Cua. PiBot will check again while this page is open.'};
   case 'runtime':return {label:'Files unavailable',title:'PiBot can’t read the VM files',hint:'Check that Pi Roam runs under the Linux account that owns this computer and can access its QEMU folder.'};
   case 'unverified':return {label:'Not verified',title:'PiBot can’t verify this computer',hint:'The VM may be running. Check its status in Cua and make sure Pi Roam can read the VM’s process information.'};

@@ -24,11 +24,11 @@ export function doctor(ref?:string){
   if(!ok)passed=false;
   console.log(ok?`OK: ${label}`:`FAIL: ${label}. ${hint}`);
  }
- check(process.platform==='linux','Linux','Use the Pi server Linux account.');
+ if(process.platform!=='linux'){check(false,'Linux host required','Run Pi Roam and Cua on the same Linux host. An Ubuntu guest alone is not enough.');return false}
  check(major>26||major===26&&(minor>15||minor===15&&patch>=1),'Node.js 26.15.1+','Upgrade Node.js.');
  check((process.env.PATH??'').split(':').some(dir=>isAbsolute(dir)&&executable(join(dir,'pi-roam'))),'Pi Roam executable','Check PATH and Pi Roam installation.');
  check(executable('/usr/bin/timeout'),'Host timeout','Install GNU coreutils.');
- check(executable(cliPath),'Cua Spaces executable','Check ~/.local/bin/cua-spaces and execute permissions.');
+ check(executable(cliPath),'Cua Spaces executable','Install cua in ~/.local/bin or on the Pi server PATH. Check ownership and execute permissions.');
  const runtime=(target:string)=>check(qemuStatus(stateDir,target)==='ready','Local QEMU process verified','Start the original Space and verify runtime access under the same Linux account.');
  let bound=false;
  try{

@@ -5,15 +5,27 @@ import {spawn} from 'node:child_process';
 import {paths,readBinding,validRef} from './binding.ts';
 import {empty,type Job,type Reply} from './gate.ts';
 const home=homedir();
-const {root,cliPath,stateDir}=paths(home);
-export {cliPath,stateDir};
+const config=paths(home);
+const {root,stateDir}=config;
+// Resolve on a new binding, not on module import alone. Do not silently
+// switch executables mid-session when PATH contents change.
+export let cliPath='';
+export {stateDir};
 export let spaceRef='';
 let current:ReturnType<typeof readBinding>|undefined;
 // Load once per server start. Never retarget an existing gate or in-flight operation.
 export function policy(){
  const pin=current=readBinding();
+ cliPath=config.cliPath;
  spaceRef=pin.ref;
- return {session:pin.session,generation:pin.generation,status:()=>current===pin?pin.status():'unavailable',match:()=>current===pin&&pin.match()};
+ function status(){
+  if(current!==pin)return 'unavailable';
+  const state=pin.status();
+  if(state!=='ready')return state;
+  if(!cliPath)cliPath=config.cliPath;
+  return cliPath?'ready':'cliMissing';
+ }
+ return {session:pin.session,generation:pin.generation,status,match:()=>status()==='ready'};
 }
 // All CLI options are trusted constants. Guest scripts travel over stdin only.
 export function plan(job:Job,output='',ref=spaceRef){

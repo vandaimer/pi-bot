@@ -1,5 +1,8 @@
 # PiBot Space
 
+> [!IMPORTANT]
+> **Linux host required.** Run the Pi Roam server and Cua on the **same Linux machine**. A local Space on macOS or Windows is not supported, even with an Ubuntu guest. You can use a Mac browser to access a Linux Pi Roam server. Refreshing the list, renaming the CLI or recreating a Space on macOS will not change this requirement.
+
 ![PiBot Space illustration: a Pi Roam chat alongside a local Ubuntu desktop](docs/images/cover.png)
 
 **Give your Pi Roam agent a local Ubuntu desktop.** Watch it use a browser, build a small web app and share a local preview. Take the mouse and keyboard when you need them, then hand control back.
@@ -18,7 +21,7 @@ PiBot links **one private Pi Roam session to one existing Cua Space** with your 
 4. Open **PiBot** from Home or Switch app. Choose the running Space. Review the persistent shell, desktop and preview grant, then select **Authorize and connect**. No session ID or restart is required.
 5. Confirm that only the owner can message the new session. Check for a live desktop, then try the prompt below. If a check fails, stop and see [Troubleshooting](#troubleshooting).
 
-The URL above tracks `main`. For the exact beta instead, use `git:github.com/vandaimer/pi-bot@tags/v0.2.1` as the source. A pinned tag does not receive branch updates.
+The URL above tracks `main` and includes the latest discovery fixes. The original beta expects `~/.local/bin/cua-spaces` and may hide the setup guide when that file is missing. To pin that original build instead, use `git:github.com/vandaimer/pi-bot@tags/v0.2.1` as the source. A pinned tag does not receive branch updates.
 
 Alternatively, clone the repository or extract the source ZIP into a permanent folder on the Pi server. Enter the full path of the folder containing `plugin.json` as the source in step 2. Keep the folder in place while the plugin is installed.
 
@@ -38,20 +41,24 @@ Open the linked chat in **Coding** or the **PiBot** app to continue the same Pi 
 
 | Where | What you need |
 | --- | --- |
-| Pi server | Linux, Node.js 26.15.1 or later, Pi Roam 1.12 with a model provider, GNU `timeout` |
-| Cua | A trusted CLI at `~/.local/bin/cua-spaces` and a running local QEMU Space. Tested layout: Cua Spaces 0.35.6. |
+| Pi server | Linux host with `/proc` (not macOS or Windows), Node.js 26.15.1 or later, Pi Roam 1.12 with a model provider, GNU `timeout` |
+| Cua | The [Cua CLI](https://github.com/trycua/cua#readme) (`cua`) and a running local Linux QEMU VM. Tested layout: Cua Spaces 0.35.6. |
 | Guest | Ubuntu 24.04 with X11, `/home/cua`, Bash, GNU `timeout`, Python 3, PyGObject, GDK/GTK 3, JPEG support and XTest |
 
 Use a dedicated Linux account. The Pi server and Cua must see the same `~/.cua/sandboxes/NAME.json` **and** `~/.cua/vmm/qemu/NAME/`. A separate Pi data directory does not isolate your Linux account. Start with a disposable VM without credentials or personal folders. Never attach two controllers to the same Space.
 
 Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s default tools and permissions: do not grant it Work on the host, access to personal files, or administrative tools. While the plugin is active and recognizes the binding, PiBot blocks non-PiBot agent calls in that session. This is not a host sandbox. See the [0.2.1 validation report](SECURITY-VALIDATION.md) for test results and open checks.
 
-### Use a different Space without deleting your current VM
+### Create your first Space or switch to another
+
+Install the Cua CLI on the Pi server. Under the same Linux account that runs Pi Roam, check `cua --version` and `cua sb ls --local`. PiBot looks for `cua` in `~/.local/bin` and absolute directories on the server’s PATH. It also recognizes `cua-spaces`. No alias or symlink is required. If you have only that executable, substitute it for `cua` in these examples.
+
+If you already have a compatible VM, start it and choose **Refresh list**. Do not delete it. A default Linux sandbox may be a container, so specify `--kind vm --runtime qemu` when creating a desktop.
 
 PiBot lists compatible local Spaces. Only running Spaces with accessible VM files can be selected. To use another one, choose **Unlink → Revoke access** in PiBot. This ends the agent’s access, not the VM. Start another compatible Space in Cua, or expand **How to create a Space** in the picker. For example, with Cua Spaces 0.35.6 installed, run the following on the Pi server under the account that runs Pi Roam. Replace `my-space` with an unused name:
 
 ```sh
-~/.local/bin/cua-spaces --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop
+cua --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop
 ```
 
 This creates a new VM and may download an image. When the desktop is ready, select **Refresh list** in PiBot, choose the new Space and review the permission request. PiBot does not run this command for you.
@@ -111,6 +118,8 @@ Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. 
 - **VM status unverified**: check the VM in Cua and verify that the Pi server account can read the VM state and its own QEMU process information in `/proc`. A stale registration alone cannot authorize control. Do not edit runtime files to force a match.
 - **Running**: the local QEMU process was verified. The guest desktop may still be starting.
 - **VM files unavailable**: PiBot found the registration but cannot access the QEMU directory. Verify the Linux account, home directory and runtime permissions on the Pi server.
+- **Cua CLI not found**: check `command -v cua` on the Pi server. Shell aliases and relative PATH entries are not executables. The CLI and its directory must be owned by the account or root and not writable by group or others. Refresh after installation; if the server’s PATH changed, restart Pi Roam first.
+- **No compatible VM**: check `cua sb ls --local`. A remote Space or container cannot be linked. Use the same home directory as Cua and a lowercase Space name starting with a letter, using only letters, digits and hyphens (63 characters maximum).
 - **No Spaces listed**: confirm the VM is running under the same Linux account as Pi. A metadata file without the QEMU runtime folder is not enough.
 - **Selection expired**: the connection request is valid for five minutes and one attempt. Refresh the list, check the selected VM and authorize again.
 - **Session not connected** after setup: verify the session and restart of the intended Pi instance. Other sessions must remain disabled. Never bind a second session to work around this.

@@ -1,3 +1,5 @@
+import {hostIssue} from './host.ts';
+import {findCua} from './cua-cli.ts';
 import {qemuStatus} from './qemu.ts';
 import {createHash} from 'node:crypto';
 import {lstatSync,readFileSync} from 'node:fs';
@@ -5,9 +7,9 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 
 // Importing the adapter (including in offline tests) never reads a binding.
-export function paths(home=homedir()){
+export function paths(home=homedir(),search=home===homedir()?process.env.PATH??'':''){
  const root=join(home,'.local/share/pibot/space-v1');
- return {root,cliPath:join(home,'.local/bin/cua-spaces'),stateDir:join(home,'.cua/sandboxes')};
+ return {root,get cliPath(){return findCua(home,search)},stateDir:join(home,'.cua/sandboxes')};
 }
 export function validSession(s:string){return typeof s==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s)}
 export function validRef(ref:string){return typeof ref==='string'&&/^local:[a-z][a-z0-9-]{0,62}$/.test(ref)}
@@ -41,6 +43,7 @@ export function readBinding({root,stateDir}=paths()){
   const {session,ref,hash,generation}=JSON.parse(raw);
   if(!validSession(session)||!validRef(ref)||!validSession(generation)||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error();
   function status(){
+   const issue=hostIssue();if(issue)return issue;
    try{
     const consent=privateText(root,'space-consent.json');
     if((consent!==raw&&consent!=='manual:'+raw)||privateText(root,'space-pin.json')!==raw||identity(stateDir,ref)!==hash)return 'unavailable';
