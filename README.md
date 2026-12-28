@@ -115,6 +115,7 @@ Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission de
 
 Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. It checks executable presence and binding state without changing permissions; for a binding or named Space it queries Cua. With `local:NAME` it also checks the named Space metadata. Exit codes: 0 checks passed, 1 check failed, 2 invalid arguments.
 
+- **Preview opens no link**: check the service in a separate guest command with `curl --noproxy '*' -sSI --max-time 3 http://127.0.0.1:8000/` (use the actual port). `localhost` may reach only IPv6 `::1`. For Python, run `python3 -m http.server 8000 --bind 127.0.0.1` from a dedicated non-sensitive directory and keep it running. If guest IPv4 works but the preview fails, report both results separately.
 - **Creating / Starting**: PiBot checks again every five seconds while the picker is visible and Cua reports one of these states. If Cua has not written the local VM metadata yet, the Space may not appear until you select **Refresh list** after creation.
 - **Stopped**: start the VM in Cua, then refresh. PiBot does not start it automatically.
 - **VM not running**: after a host restart, start or resume the original Space in Cua, then select **Retry connection** or **Refresh list**. PiBot keeps the binding and manual control setting. It never starts a VM for you.

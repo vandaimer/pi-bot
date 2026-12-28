@@ -88,6 +88,16 @@ test('worker registers only main-agent Space tools',async t=>{
    assert.match(prompt,/launcher .*does not confirm the goal.*fresh screen.*remains unconfirmed/);
   }
  });
+ await t.test('both preview instructions distinguish IPv4 HTTP from an IPv6-only localhost listener',async()=>{
+  record.state='enabled';
+  for(const prompt of [await render({}),record.settings.instructions]){
+   assert.match(prompt,/python3 -m http.server 8000 --bind 127\.0\.0\.1/);
+   assert.match(prompt,/SEPARATE act .*127\.0\.0\.1:8000/);
+   assert.match(prompt,/forward:\{action:"open",port:8000/);
+  }
+  const failed=await record.tools[2].execute({forward:{action:'open',port:8000}});
+  assert.match(failed.hint,/127\.0\.0\.1:8000\/.*IPv6.*--bind 127\.0\.0\.1/);
+ });
  await t.test('lost access still gets plain language guidance without private errors',async()=>{
   record.state='unlinked';
   for(const prompt of [await render({}),(await policy({name:'bash'})).block]){
