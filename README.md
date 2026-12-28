@@ -1,7 +1,7 @@
 # PiBot Space
 
 > [!IMPORTANT]
-> **Development build.** Run Pi Roam and Cua under the same account. Linux is the test host; macOS is experimental, not yet validated on hardware. Windows needs a different private consent store. This change is not in the v0.2.1 release.
+> **Development build.** Run Pi Roam and Cua under the same account. Linux is the test host; macOS is experimental; initial manual testing on a Mac succeeded, but the full release checklist remains open. Windows needs a different private consent store. This change is not in the v0.2.1 release.
 
 ![PiBot Space illustration: a Pi Roam chat alongside a local Ubuntu desktop](docs/images/cover.png)
 
@@ -99,7 +99,7 @@ Open PiBot Space in the bound session. Looking does not stop the agent. Take ove
 **Text clipboard:** use the manual panel in a focused, secure browser context (localhost or HTTPS). Allow clipboard access only for a trusted Pi origin.
 
 - Computer → VM: copy locally, click the guest field and press Ctrl+V. The browser's paste gesture supplies the text directly, without polling. The panel sets the guest selection before sending the paste shortcut.
-- VM → computer: select text and press Ctrl+C in the guest, then paste locally. Receiving replaces the local clipboard. If browser permission is denied, use the offered **Get text from Space** fallback.
+- VM → computer: select text and press Ctrl+C in the guest, then paste locally. Receiving replaces the local clipboard. PiBot will not automatically transfer unchanged clipboard text. If another copy of the same text is needed, use **Get text from Space**.
 - In a Linux terminal use Ctrl+Shift+C and Ctrl+Shift+V. Pasting a newline into a terminal can execute commands.
 
 Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission denial, focus loss or a changed controller may interrupt a transfer. Never send secrets. Check the destination before pasting, especially at a shell prompt. See the retention limits in [SECURITY.md](SECURITY.md).

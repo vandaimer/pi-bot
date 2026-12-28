@@ -1,10 +1,10 @@
-import {gate} from './gate.ts';
+import {gate,empty,type Job} from './gate.ts';
 import {handover} from './handover.ts';
-import {previews} from './forward.ts';
+import {previews,type Operation} from './forward.ts';
 import {ownerDesktop} from './viewer.ts';
 
 // One lifetime for all capabilities derived from the same binding.
-export function runtime(pin:{session:string,match:()=>boolean},execute:Parameters<typeof gate>[2],
+export function runtime(pin:{session:string,match:()=>boolean,refresh?:(force:boolean)=>Promise<void>|undefined},execute:Parameters<typeof gate>[2],
  consent:Parameters<typeof gate>[3]){
  let disposed=false;
  const match=()=>!disposed&&pin.match();
@@ -17,10 +17,24 @@ export function runtime(pin:{session:string,match:()=>boolean},execute:Parameter
  const panel=handover(agent);
  const ports=previews(pin.session,agent.status);
  const show=ownerDesktop({session:pin.session,match});
+ // Keep the original runtime across awaits. Never admit an old request to
+ // a replacement binding or after a takeover, even a brief one.
+ async function run(session:string,job:Job,signal?:AbortSignal){
+  const same=agent.interval();
+  if(session===pin.session)await pin.refresh?.(true);
+  if(disposed||signal?.aborted||!same())return empty('revoked');
+  return agent.run(session,job);
+ }
+ async function forward(session:string,op:Operation,signal?:AbortSignal){
+  const same=agent.interval();
+  if(session===pin.session)await pin.refresh?.(op.action==='open');
+  if(disposed||signal?.aborted||!same())return {state:'revoked',links:[]};
+  return ports.run(session,op);
+ }
  function dispose(){
   disposed=true;
   agent.status(pin.session); // abort an in-flight command without changing saved consent
   ports.dispose();panel.revoke();
  }
- return {agent,panel,ports,show,dispose};
+ return {agent,panel,ports,show,dispose,run,forward};
 }

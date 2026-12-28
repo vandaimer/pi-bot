@@ -15,7 +15,7 @@ export function connection(state:string){
 
 // A lost inspection reply proves neither unlinking nor a failed authorization.
 // Retain only the last known binding identifiers, never offers or a live view.
-export function inspectionFailure<T extends {session?:string,ref?:string,generation?:string}>(previous?:T){
+export function inspectionFailure<S extends string>(previous?:{session?:S,ref?:string,generation?:string}){
  if(!previous?.session)return {state:'unreachable',spaces:[]};
  const {session,ref,generation}=previous;
  return {state:'unchecked',session,ref,generation,spaces:[]};

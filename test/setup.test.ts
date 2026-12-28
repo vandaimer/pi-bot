@@ -328,3 +328,38 @@ test('no downgrade of an established create_id pin and no name-only authorizatio
  write({create_id:meta.create_id});bind();const loaded=readBinding(config);assert.ok(loaded.match());
  write();assert.equal(loaded.match(),false);
 });
+
+test('removing a pending session during the final readiness query prevents both grant files',async t=>{
+ const {config,pin,consent}=fixture(t),wizard=onboarding(config);
+ const {ticket}=(await wizard.list()).spaces[0];
+ const result=await wizard.connect(ref,ticket,true,async()=>{
+  setImmediate(()=>wizard.sessionRemoved(session));return session;
+ });
+ assert.equal(result,'');assert.ok(!existsSync(pin)&&!existsSync(consent));
+});
+test('CLI bind refuses same-name replacement during info',t=>{
+ const {cliPath,metadata,pin,consent,bind}=fixture(t);
+ writeFileSync(cliPath,cli.replace('const home=',`require('node:fs').writeFileSync(${JSON.stringify(metadata)},JSON.stringify(${JSON.stringify({...meta,create_id:'other'})}));const home=`));
+ bind(1);assert.ok(!existsSync(pin)&&!existsSync(consent));
+});
+
+test('preview watchdog closes the socket after parent death even if the CLI ignores SIGINT',async t=>{
+ const {home,bind,cliPath}=fixture(t);bind();
+ writeFileSync(cliPath,cli.replace('3500','12000').replace("const host=", "process.on('SIGINT',()=>{});const host="));
+ const script=`
+ import {policy} from './adapter.ts';import {launch} from './forward.ts';
+ import {randomInt} from 'node:crypto';policy();
+ for(let i=0;i<4;i++){
+  const port=randomInt(49152,65536),handle=launch(5173,port);
+  if(await handle.ready){process.stdout.write(String(port),()=>process.exit(0));break}
+  handle.stop();await handle.ended;
+ }`;
+ const result=spawnSync(process.execPath,['--input-type=module','-e',script],{
+  cwd:new URL('../',import.meta.url),env:{HOME:home},encoding:'utf8',timeout:6000});
+ assert.equal(result.status,0,result.stderr);
+ const {checkHttp}=await import('../forward.ts'),port=Number(result.stdout);
+ const alive=()=>checkHttp(port,new AbortController().signal);
+ assert.ok(await alive());
+ for(let i=0;i<65&&await alive();i++)await new Promise(r=>setTimeout(r,80));
+ assert.equal(await alive(),false);
+});

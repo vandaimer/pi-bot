@@ -92,3 +92,14 @@ test('native paste wins, swallowed shortcut falls back once, blur cancels delaye
  paste.key(false);focus=false;t.mock.timers.tick(130);await Promise.resolve();
  assert.equal(reads,2);assert.equal(sent.length,2);paste.cancel();
 });
+
+test('a clipboard timeout cancels queued helper work and invalidates the previous lease',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {panel,key,child}=await fixture(t);
+ const copy=panel.clipboard('a',key,'copy','');
+ assert.equal(drain(child.stdin),'c1:\n');t.mock.timers.tick(2500);
+ assert.equal(await copy,'');assert.equal(drain(child.stdin),'[]\nclear\n');
+ assert.equal(panel.input('a',key,'ping'),'');
+ const next=panel.input('a','','claim');assert.ok(next&&next!==key);
+ child.stdout.write('c1:eA==\n');assert.equal(panel.input('a',next,'ping'),next);
+});

@@ -12,9 +12,10 @@ export async function grantAccess(session:string,ref:string,config=paths(),expec
  if(!validSession(session)||!validRef(ref)||!statSync(cliPath).isFile())throw Error('Invalid target');
  accessSync(cliPath,constants.X_OK);
  if(['space-pin.json','space-consent.json'].some(file=>exists(join(root,file))))throw Error('Binding already exists');
+ const before=expected??identity(stateDir,ref);
  if(await checkSpace(config,ref)!=='ready'||['space-pin.json','space-consent.json'].some(file=>exists(join(root,'..',file))))throw Error('Missing VM runtime or existing legacy controller');
  const hash=identity(stateDir,ref);
- if(!active()||!hash||(expected!==undefined&&expected!==hash))throw Error('Space changed');
+ if(!active()||!hash||before!==hash)throw Error('Space changed');
  const raw=JSON.stringify({session,ref,hash,generation:randomUUID()})+'\n';
  mkdirSync(root,{recursive:true,mode:0o700});privateRoot(root);
  const options={flag:'wx',mode:0o600};
@@ -69,6 +70,8 @@ export function onboarding(config=paths(),now=Date.now){
   })};
  }
  let pending=false;
+ const removed=new Set<string>();
+ function sessionRemoved(id:string){if(pending)removed.add(id)}
  async function connect(ref:string,ticket:string,consent:boolean,create:()=>Promise<string>,active=()=>true){
   const offer=offers.get(ref);
   if(pending||!consent||!offer||offer.ticket!==ticket)return '';
@@ -79,8 +82,8 @@ export function onboarding(config=paths(),now=Date.now){
    if(!valid()||await checkSpace(config,ref)!=='ready'||!valid()||identity(stateDir,ref)!==offer.hash)return '';
    const session=await create();
    if(!valid())return '';
-   await grantAccess(session,ref,config,offer.hash,valid);return session;
-  }catch{return ''}finally{offers.clear();pending=false}
+   await grantAccess(session,ref,config,offer.hash,()=>valid()&&!removed.has(session));return session;
+  }catch{return ''}finally{offers.clear();removed.clear();pending=false}
  }
  function revoke(session:string,generation:string){
   const pin=readBinding(config);
@@ -91,5 +94,5 @@ export function onboarding(config=paths(),now=Date.now){
    unlinkSync(join(root,'space-consent.json'));return true;
   }catch{return false}
  }
- return {list,connect,revoke};
+ return {list,connect,revoke,sessionRemoved};
 }

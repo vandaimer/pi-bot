@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
-import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {controls,connect} from '../desktop.mjs';
 import {candidate} from '../inventory.ts';
 
@@ -24,7 +24,7 @@ test('CLI-only desktop: private MCP session, pinned ref, image, input, clipboard
  const [cmd,p,permissions,s,ref]=process.argv.slice(2);
  const browser=permissions==='computer:window';
  if(cmd!=='mcp'||p!=='--permissions'||!browser&&permissions!=='computer:screenshot,computer:click,computer:key,computer:hotkey,computer:scroll,computer:clipboard'||s!=='--sandbox'||ref!=='local:demo')process.exit(1);
- let clip='';
+ let clip='',clicked=false;
  const tools=(browser?['window_open']:['screenshot','move_cursor','mouse_down','mouse_up','key_down','key_up','hotkey','scroll','clipboard_get','clipboard_set']).map(n=>({name:'computer_'+n}));
  require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
   const {id,method,params}=JSON.parse(line);if(!id)return;
@@ -34,7 +34,12 @@ test('CLI-only desktop: private MCP session, pinned ref, image, input, clipboard
    const {name,arguments:a}=params;
    if(!tools.some(t=>t.name===name)||a.sandbox!==ref)process.exit(2);
    if(browser&&a.path!=='https://example.org/')process.exit(3);
-   if(name==='computer_clipboard_set')clip=a.text;
+   if(process.env.LOG_CALLS){
+    require('node:fs').appendFileSync(process.env.LOG_CALLS,name+' ');
+    if(name==='computer_key_down')process.exit(5);
+   }
+   if(name==='computer_mouse_down')clicked=true;
+   if(name==='computer_clipboard_set'){if(!clicked)process.exit(4);clip=a.text}
    result={content:[name==='computer_screenshot'?{type:'image',mimeType:'image/png',data:'${png}'}:{type:'text',text:JSON.stringify({success:true,content:clip})}]};
   }
   console.log(JSON.stringify({jsonrpc:'2.0',id,result}));
@@ -43,9 +48,20 @@ test('CLI-only desktop: private MCP session, pinned ref, image, input, clipboard
  const child=spawn(process.execPath,[helper,ready.id,cli]);t.after(()=>{child.kill()});
  const output=createInterface({input:child.stdout})[Symbol.asyncIterator]();
  child.stdin.write('f\n');assert.equal((await output.next()).value,png);
- child.stdin.write('[[5,1,0,0],[4,1,65],[4,0,65],[5,0,0,0]]\nw1:SGVsbG8=\nr2:\n');
+ child.stdin.write('[[5,1,0,0],[4,1,65],[4,0,65],[5,0,0,0]]\nbarrier\nw1:SGVsbG8=\nr2:\n');
  assert.equal((await output.next()).value,'w1:ok');assert.equal((await output.next()).value,'r2:SGVsbG8=');
  child.stdin.end();assert.equal((await once(child,'close'))[0],0);
+ for(const allow of [false,true]){
+  const log=join(home,String(allow));
+  const lost=spawn(process.execPath,[helper,ready.id,cli],{stdio:['pipe','pipe','pipe','ipc'],env:{LOG_CALLS:log}});
+  t.after(()=>lost.kill());const done=once(lost,'close');
+  lost.once('message',message=>{assert.equal(message,'release');lost.send(allow)});
+  const reply=createInterface({input:lost.stdout})[Symbol.asyncIterator]();
+  lost.stdin.write('f\n');assert.equal((await reply.next()).value,png);
+  lost.stdin.write('[[4,1,65505]]\n');assert.equal((await reply.next()).value,'!input');
+  lost.stdin.end();await done;
+  assert.equal(readFileSync(log,'utf8'),'computer_screenshot computer_key_down '+(allow?'computer_key_up ':''));
+ }
  const launch=spawn(process.execPath,[helper,ready.id,cli,'browser']);launch.stdin.end('https://example.org/');
  assert.equal((await once(launch,'close'))[0],0);
  await assert.rejects(connect(cli,'host'));await assert.rejects(connect(cli,'direct:demo'));
@@ -67,4 +83,16 @@ test('invalid or unbounded desktop frames never enable control',async()=>{
  for(const body of ['bad','a'.repeat(3000001)]){
   const device=controls({call:async()=>body});await assert.rejects(device.frame());await assert.rejects(device.input([[4,1,65]],()=>true));
  }
+});
+
+test('lost MCP while dragging with a modifier: independent cleanup sends only releases',async()=>{
+ const releases=[],sent=[];
+ const device=controls({call:async name=>{
+  if(name==='screenshot')return png;
+  if(name.endsWith('_up')){sent.push(name);throw Error('offline')}
+ }});
+ await device.frame();await device.input([[4,1,65505],[5,1,0,0]],()=>true);
+ await device.cleanup(async()=>({call:async(name,args)=>{releases.push([name,args])},close(){releases.push('closed')}}));
+ assert.deepEqual(sent,['mouse_up','key_up']);
+ assert.deepEqual(releases,[['mouse_up',{x:0,y:0,button:'left'}],['key_up',{key:'KEY_SHIFT_LEFT'}],'closed']);
 });

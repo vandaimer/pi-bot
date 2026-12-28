@@ -43,7 +43,7 @@ export default defineFacet(host=>{
   const state=availability==='ready'?'bound':availability;
   return {state,ref:spaceRef,generation:pin.generation,session:pin.session as SessionId,spaces:[]};
  }
- host.serve(setup,()=>({inspect:(_,ctx)=>inspect(ctx),revoke:({session,generation},ctx)=>{
+ host.serve(setup,()=>({inspect:(_,ctx)=>inspect(ctx),revoke:async({session,generation},ctx)=>{
   if(disposed||ctx.principal?.kind!=='person'||session!==pin.session||generation!==pin.generation||!wizard.revoke(session,generation))return {state:'revokeFailed',spaces:[]};
   reload();return inspect(ctx);
  },connect:async({ref,ticket,consent},ctx)=>{
@@ -59,14 +59,13 @@ export default defineFacet(host=>{
    return created;
   },()=>!disposed&&!ctx.abortSignal?.aborted);
   if(!session||disposed)return {state:'failed',spaces:[]};
-  // A session removed during creation is reported as missing, not connected.
   reload();return inspect(ctx);
  }}),{admit:admitOwner,untraced:true});
  contribute(host,pibot.id('preview-lifetime'),self=>{
-  self.contribute(SessionRemoved,async session=>{sessions.removed(session)});
+  self.contribute(SessionRemoved,async session=>{wizard.sessionRemoved(session);sessions.removed(session)});
   self.onLive(async ctx=>{try{await untilAborted(ctx)}finally{disposed=true;app.dispose()}});
  });
- host.serve(preview,(_params,_principal,{session})=>({forward:async args=>{if(session===pin.session)await pin.refresh(args.action==='open');return app.ports.run(session,args)}}),
+ host.serve(preview,(_params,_principal,{session})=>({forward:(args,ctx)=>app.forward(session,args,ctx.abortSignal)}),
   {admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
  host.serve(live,()=>({frame:async({session})=>{
   const active=app,bound=pin;
@@ -80,20 +79,19 @@ export default defineFacet(host=>{
    const data=await active.panel.frame(session);
    return {data,issue:data?'':active.panel.issue(session)};
   }finally{clearInterval(watch)}
- },input:({session,key,body})=>app.panel.input(session,key,body),
+ },input:async({session,key,body})=>app.panel.input(session,key,body),
   clipboard:({session,key,op,text})=>app.panel.clipboard(session,key,op,text)}),{admit:admitOwner,untraced:true});
- host.serve(desktop,()=>({open:async({session})=>{if(session===pin.session)await pin.refresh(true);return app.show(session)}}),{admit:admitOwner,untraced:true});
- host.serve(controls,()=>({access:({session,op,nonce})=>{
+ host.serve(desktop,()=>({open:async({session})=>{const active=app;if(session===pin.session)await pin.refresh(true);return active.show(session)}}),{admit:admitOwner,untraced:true});
+ host.serve(controls,()=>({access:async({session,op,nonce})=>{
    return app.panel.access(session,op,nonce);
   }}),{admit:admitOwner,untraced:true});
  host.serve(space,(_params,_principal,{session})=>({
   status:async()=>{if(session===pin.session)await pin.refresh();return fence.status(session,app.agent.status(session))},
-  screen:async()=>{if(session===pin.session)await pin.refresh(true);const {state,data}=await app.agent.run(session,{kind:'screen'});return {state,data}},
-  browser:async({url})=>{
-   if(session===pin.session)await pin.refresh(true);
-   const {state,exitCode,stdout,stderr}=await app.agent.run(session,{kind:'browser',url});
+  screen:async(_,ctx)=>{const {state,data}=await app.run(session,{kind:'screen'},ctx.abortSignal);return {state,data}},
+  browser:async({url},ctx)=>{
+   const {state,exitCode,stdout,stderr}=await app.run(session,{kind:'browser',url},ctx.abortSignal);
    return {state,exitCode,stdout,stderr};
   },
-  act:async args=>{if(session===pin.session)await pin.refresh(true);const {state,exitCode,stdout,stderr}=await app.agent.run(session,{kind:'act',...args});return {state,exitCode,stdout,stderr}},
+  act:async(args,ctx)=>{const {state,exitCode,stdout,stderr}=await app.run(session,{kind:'act',...args},ctx.abortSignal);return {state,exitCode,stdout,stderr}},
  }),{admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
 });

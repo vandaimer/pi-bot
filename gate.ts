@@ -42,5 +42,8 @@ export function gate(bound:string,match:()=>boolean,execute:(job:Job,signal:Abor
   }catch{return empty(active.signal.aborted?'revoked':'transport-error')}
   finally{busy=undefined}
  }
- return {status,access,run};
+ // A delayed preflight belongs to one control interval. Both stop and
+ // handback rotate the nonce, even if access is enabled again on completion.
+ function interval(){const started=nonce;return ()=>started===nonce}
+ return {status,access,run,interval};
 }

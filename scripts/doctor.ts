@@ -28,7 +28,7 @@ export async function doctor(ref?:string){
  check(major>26||major===26&&(minor>15||minor===15&&patch>=1),'Node.js 26.15.1+','Upgrade Node.js.');
  check((process.env.PATH??'').split(':').some(dir=>isAbsolute(dir)&&executable(join(dir,'pi-roam'))),'Pi Roam executable','Check PATH and Pi Roam installation.');
  check(executable(cliPath),'Cua Spaces executable','Install cua in ~/.local/bin or on the Pi server PATH. Check ownership and execute permissions.');
- let bound=false;
+ let bound=false,verified=false;
  try{
   if(present(root)){
    privateRoot(root);
@@ -36,11 +36,12 @@ export async function doctor(ref?:string){
   }
   if(bound){
    const pin=readBinding();
-   check(pin.match()&&await checkSpace(config,pin.ref)==='ready'&&(!ref||pin.ref===ref),'Existing binding matches metadata and runtime','Check the original Space, consent and permissions. Do not replace the Space or overwrite the binding.');
+   verified=pin.match()&&await checkSpace(config,pin.ref)==='ready'&&pin.match()&&(!ref||pin.ref===ref);
+   check(verified,'Existing binding matches metadata and runtime','Check the original Space, consent and permissions. Do not replace the Space or overwrite the binding.');
    console.log('Existing state: do not bind again. Check status in the original session.');
   }else console.log('No binding found. Check separately for older controllers.');
  }catch{check(false,'Private binding directory','Verify ownership, directory type and mode 0700.');}
- if(ref){
+ if(ref&&!verified){
   let ready=false;
   try{ready=!!identity(stateDir,ref)&&await checkSpace(config,ref)==='ready'}catch{}
   check(ready,'Local Linux VM ready in Cua','Check the Space name, account and running state. Do not edit metadata.');

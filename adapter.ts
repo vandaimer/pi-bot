@@ -1,9 +1,10 @@
+import {choice} from './choice.ts';
 import {checkSpace} from './inventory.ts';
 import {cuaEnv} from './cua-cli.ts';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
-import {spawn} from 'node:child_process';
+import {spawn,type ChildProcessWithoutNullStreams} from 'node:child_process';
 import {paths,readBinding,validRef} from './binding.ts';
 import {empty,type Job,type Reply} from './gate.ts';
 const home=homedir();
@@ -100,6 +101,14 @@ export async function execute(job:Job,signal:AbortSignal){
 }
 export function streamProcess(){
  if(!current?.match()||!desktopPath||!validRef(spaceRef))throw Error('Unavailable Space');
- return spawn(process.execPath,[desktopPath,spaceRef,cliPath],
-  {cwd:home,shell:false,env:cuaEnv(home)});
+ const pin=current;
+ const child=spawn(process.execPath,[desktopPath,spaceRef,cliPath],
+  {cwd:home,shell:false,env:cuaEnv(home),stdio:['pipe','pipe','pipe','ipc']});
+ // A failed MCP channel cannot release a held modifier. Authorize a single
+ // cleanup connection only while the original manual grant is still valid.
+ child.once('message',message=>{
+  const allowed=message==='release'&&current===pin&&pin.match()&&choice(root).read()===false;
+  if(child.connected)child.send(allowed,()=>{});
+ });
+ return child as ChildProcessWithoutNullStreams;
 }

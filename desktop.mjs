@@ -97,8 +97,18 @@ export function controls({call}){
   if(!down)buttons.delete(button);
  }
  async function reset(){
-  for(const name of buttons)await button(name,false).catch(()=>{});
-  for(const sym of keys)await key(sym,false).catch(()=>{});
+  // Dispatch all releases before waiting; a stuck reply must not block others.
+  await Promise.allSettled([...Array.from(buttons,b=>button(b,false)),...Array.from(keys,k=>key(k,false))]);
+  if(keys.size||buttons.size)throw new DisplayError('input');
+ }
+ async function cleanup(reconnect){
+  try{await reset();return}catch{}
+  // No replay of input, clipboard, or pointer movement on a fresh connection.
+  const backup=await reconnect();if(!backup)return;
+  try{
+   await Promise.allSettled([...Array.from(buttons,button=>backup.call('mouse_up',{...point,button})),
+    ...Array.from(keys,sym=>backup.call('key_up',{key:names.get(sym)??String.fromCodePoint(sym)}))]);
+  }finally{backup.close()}
  }
  async function input(rows,valid){
   if(!width||!height)throw Error();
@@ -135,7 +145,7 @@ export function controls({call}){
   }
   return valid()&&typeof text==='string'&&Buffer.byteLength(text)<=16384?Buffer.from(text).toString('base64'):'';
  }
- return {input,reset,clipboard,frame};
+ return {input,reset,cleanup,clipboard,frame};
 }
 
 let stage='connect';
@@ -174,14 +184,25 @@ async function run(ref,cli,browser){
    queue=queue.then(async()=>{
     pending--;
     if(!valid())return;
-    if(line==='clear'||line==='[]')return device.reset();
+    if(line==='clear'||line==='[]'||line==='barrier')return device.reset();
     if(line.startsWith('['))return device.input(JSON.parse(line),valid);
     const [tag,data]=line.split(':');
     const result=await device.clipboard(tag[0],data,valid).catch(()=>'');
     if(valid())output(tag+':'+result);
    }).catch(()=>fail('input'));
   }
- }finally{epoch++;await queue;await device.reset();client.close()}
+ }finally{
+  epoch++;await queue;
+  try{
+   await device.cleanup(async()=>{
+    if(!process.connected)return;
+    const answer=Promise.withResolvers();
+    process.once('message',answer.resolve);
+    process.send('release',error=>{if(error)answer.resolve(false)});
+    if(await Promise.race([answer.promise,delay(500,false)]))return connect(cli,ref);
+   });
+  }finally{client.close()}
+ }
 }
 if(import.meta.main){
  run(process.argv[2],process.argv[3],process.argv[4]==='browser').then(()=>process.exit(),error=>{

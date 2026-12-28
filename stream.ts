@@ -15,7 +15,7 @@ export function stream(start=streamProcess){
  }
  function close(){
   if(closed)return;closed=true;clearInterval(timer);pending?.finish('');waiting?.('');waiting=undefined;buf='';
-  child.stdin.end('[]\n');const kill=setTimeout(()=>child.kill('SIGTERM'),800);kill.unref();
+  child.stdin.end('[]\n');const kill=setTimeout(()=>child.kill('SIGKILL'),6500);kill.unref();
  }
  const timer=setInterval(()=>{lease.expire();if(Date.now()-last>10000){issue='timeout';close()}},400);
  child.on('error',close);child.on('close',close);child.stdin.on('error',close);child.stderr.resume();
@@ -23,7 +23,9 @@ export function stream(start=streamProcess){
   if(closed||!lease.owns(key)||pending||!((op==='read'||op==='copy'||op==='copyTerminal')?text==='':op==='write'&&plainText(text)))return '';
   const id=({read:'r',write:'w',copy:'c',copyTerminal:'t'}[op])+(++seq);
   const value=await new Promise<string>(resolve=>{
-   const timeout=setTimeout(()=>pending?.finish(''),2500);
+   // Invalidate queued helper work as well as ignoring a late reply. A
+   // delayed copy shortcut must not fire once the transfer has timed out.
+   const timeout=setTimeout(()=>{if(pending?.id===id)lease.release()},2500);
    pending={id,finish:value=>{clearTimeout(timeout);pending=undefined;resolve(value)}};
    if(!send(id+':'+Buffer.from(text).toString('base64'),true))close();
   });
@@ -49,6 +51,7 @@ export function stream(start=streamProcess){
  return {get issue(){return closed?issue:''},get closed(){return closed},close,release:lease.release,owns:lease.owns,clipboard,
   input:(key:string,body:string)=>{
    if(closed)return '';
+   if(body==='barrier')return lease.owns(key)&&send('barrier')?key:'';
    if(body==='reset'&&lease.owns(key))pending?.finish('');
    return lease.request(key,body);
   },
