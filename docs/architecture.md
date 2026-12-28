@@ -1,8 +1,8 @@
 # Feature boundaries
 
 PiBot keeps one session, one consent gate and one `act` tool. Features must not
-create alternate paths to a guest. The first slice is browser URL handling;
-preview and command execution still use their existing modules.
+create alternate paths to a guest. Browser URL validation and HTTP previews have separate
+feature directories. The command gate remains shared.
 
 - Put feature-specific schemas, policy and tests under `features/<name>/`.
   A feature must not import another feature. Share pure policy across trust
@@ -46,4 +46,8 @@ Without the menu, the workspace header still shows the linked computer and its c
 
 ### Next slices
 
-Keep picker and recovery presentation in `space-picker.tsx` with display data derived by `picker-view.ts`. Selection resolves against the current workspace inventory; authorization remains a separate action. Next, isolate desktop presentation from input transport. A future preview extraction must remove its permission, tool guidance and handlers together while keeping revocation mandatory. Do not replace independent security checks with UI-derived state or a global feature registry.
+Keep picker and recovery presentation in `space-picker.tsx` with display data derived by `picker-view.ts`. Selection resolves against the current workspace inventory; authorization remains a separate action. Next, isolate desktop presentation from input transport. Do not replace independent security checks with UI-derived state or a global feature registry.
+
+### HTTP previews
+
+`features/previews/` owns the preview schemas, worker instructions, allowed ports and server lifecycle. The worker and server share `ports.ts`, never Node networking code. `forward.ts` supplies the live adapter to the server factory so importing the feature does not cache a Space name. Core still owns session checks, cancellation and revocation. This is not a removal switch: removing previews would require a coordinated change to permissions, guidance, handlers and the wire contract.
