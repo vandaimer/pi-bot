@@ -5,10 +5,10 @@ Use a disposable development machine with Node 26.15.1, npm, tar, Pi Roam 1.12.0
 ```sh
 npm install --ignore-scripts --no-save --no-audit --no-fund @earendil-works/pi-roam@1.12.0 playwright-core@1.65.1
 cd plugin
-CHROMIUM="$(command -v chromium)" npm run test:browser
+PI_ROAM_BIN="$PWD/../node_modules/.bin/pi-roam" CHROMIUM="$(command -v chromium)" npm run test:browser
 ```
 
-Set `CHROMIUM` to the executable if Chromium is not on PATH. Set `PIBOT_SCREENSHOTS` to a new directory outside the checkout to capture the synthetic plugin panel at five checkpoints. No screenshots are saved by default. Never share login URLs or browser traces.
+Set `PI_ROAM_BIN` to the absolute path of the test host executable when it is not installed system-wide. The disposable server does not inherit the caller’s PATH. Set `CHROMIUM` to the executable if Chromium is not on PATH. Set `PIBOT_SCREENSHOTS` to a new directory outside the checkout to capture the synthetic plugin panel at five checkpoints. No screenshots are saved by default. Never share login URLs or browser traces.
 
 The test packs the current checkout, starts a loopback-only Pi with a fresh HOME, installs the package through the Plugins page and supplies a fake inventory-only `cua`. It checks the guide, agent menu, narrow layout, manual refresh, polling, selection and Back. The approval button must be visible but is never clicked. The test checks for unexpected CLI operations and persistent grants, then closes the browser and stops the server. It suppresses raw browser errors to avoid logging the temporary login URL.
 

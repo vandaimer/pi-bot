@@ -1,0 +1,61 @@
+name: PiBot checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pibot-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    name: Portable tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Unit tests, simulated CLI and loopback sockets (no VM)
+        run: npm test
+
+  host:
+    name: Pi Roam 1.12.0 / Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: plugin
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: plugin/.node-version
+          package-manager-cache: false
+      - name: Install locked host and compiler outside the plugin
+        run: |
+          cp plugin/.github/ci/package*.json .
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Strict TypeScript
+        run: node_modules/.bin/tsc --project plugin/tsconfig.json --strict --noEmit
+      - name: Check packaged feature combinations
+        working-directory: plugin
+        run: npm run check:features
+      - name: Install Chromium for the pinned Playwright driver
+        run: node_modules/.bin/playwright-core install --with-deps chromium --only-shell
+      - name: Onboarding with synthetic inventory (no grant)
+        env:
+          PI_ROAM_BIN: ${{ github.workspace }}/node_modules/.bin/pi-roam
+        working-directory: plugin
+        run: npm run test:browser
