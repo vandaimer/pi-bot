@@ -29,6 +29,8 @@
     "/scripts/setup.ts",
     "/scripts/doctor.ts",
     "/scripts/check-features.mjs",
+    "/scripts/check-browser.mjs",
+    "/docs/browser-check.md",
     "/docs/images/cover.png",
     "/docs/images/how-it-works.png",
     "/docs/images/picker.png",
@@ -41,6 +43,7 @@
     "/test/*.test.ts"
   ],
   "scripts": {
+    "test:browser": "node scripts/check-browser.mjs",
     "check:features": "node scripts/check-features.mjs",
     "test": "node --test --test-timeout=5000 test/*.test.ts features/*/tests/*.test.ts"
   },
