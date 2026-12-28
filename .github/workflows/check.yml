@@ -55,5 +55,7 @@ jobs:
       - name: Install Chromium for the pinned Playwright driver
         run: node_modules/.bin/playwright-core install --with-deps chromium --only-shell
       - name: Onboarding with synthetic inventory (no grant)
+        env:
+          PI_ROAM_BIN: ${{ github.workspace }}/node_modules/.bin/pi-roam
         working-directory: plugin
         run: npm run test:browser

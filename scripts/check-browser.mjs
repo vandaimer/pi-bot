@@ -15,7 +15,7 @@ const home=join(temp,'home'),instance=join(temp,'instance'),src=join(temp,'plugi
 const env={HOME:home,TMPDIR:temp,LANG:'en_US.UTF-8',PATH:[dirname(process.execPath),'/usr/bin','/bin'].join(delimiter)};
 function pi(...args){
  // The login URL is a secret even for a throwaway instance. Do not log CLI output.
- return execFileSync('pi-roam',[...args,'--dir',instance],{env,cwd:home,encoding:'utf8',timeout:45000,stdio:['ignore','pipe','pipe']});
+ return execFileSync(process.env.PI_ROAM_BIN||'pi-roam',[...args,'--dir',instance],{env,cwd:home,encoding:'utf8',timeout:45000,stdio:['ignore','pipe','pipe']});
 }
 function stage(){
  const [{filename}]=JSON.parse(execFileSync('npm',['pack','--ignore-scripts','--json','--pack-destination',temp],{cwd:root,encoding:'utf8'}));
