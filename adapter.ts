@@ -1,6 +1,6 @@
 import {choice} from './choice.ts';
 import {checkSpace} from './inventory.ts';
-import {cuaEnv} from './cua-cli.ts';
+import {cuaEnv,execFlag} from './cua-cli.ts';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
@@ -47,7 +47,7 @@ export function policy(helper=''){
  return {session:pin.session,generation:pin.generation,refresh,status,match:()=>status()==='ready'};
 }
 // All CLI options are trusted constants. Guest scripts travel over stdin only.
-export function plan(job:Job,output='',ref=spaceRef){
+export function plan(job:Job,output='',ref=spaceRef,stdin:'--stdin'|'-i'='--stdin'){
  if(!validRef(ref))throw Error('Unbound Space');
  if(job.kind==='browser'){
   const url=new URL(job.url);
@@ -58,7 +58,7 @@ export function plan(job:Job,output='',ref=spaceRef){
  if(job.kind==='screen')return {args:[...args,'screenshot',ref,'-o',output],input:'',ms:15000};
  const seconds=job.seconds??30;
  if(!Number.isInteger(seconds)||seconds<1||seconds>120||!job.command.trim()||job.command.length>32768||job.command.includes('\0'))throw Error('Invalid request');
- return {args:[...args,'exec','-i','--cwd','/home/cua',ref,'--','/usr/bin/timeout','-k','2',String(seconds),'/bin/bash','--noprofile','--norc','-s'],input:job.command+'\n',ms:(seconds+6)*1000};
+ return {args:[...args,'exec',stdin,'--cwd','/home/cua',ref,'--','/usr/bin/timeout','-k','2',String(seconds),'/bin/bash','--noprofile','--norc','-s'],input:job.command+'\n',ms:(seconds+6)*1000};
 }
 function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
  return new Promise((resolve)=>{
@@ -86,7 +86,14 @@ function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
 }
 export async function execute(job:Job,signal:AbortSignal){
  const pin=current;if(!pin?.match())return empty('unavailable');
- if(job.kind!=='screen')return cli(plan(job),signal);
+ if(job.kind==='browser')return cli(plan(job),signal);
+ if(job.kind==='act'){
+  const path=cliPath,flag=await execFlag(path,home,signal);
+  signal.throwIfAborted();
+  if(current!==pin||path!==cliPath||!pin.match())return empty('unavailable');
+  if(!flag)return empty('exec-unsupported');
+  return cli(plan(job,'',pin.ref,flag),signal);
+ }
  const dir=await mkdtemp(join(root,'shot-'));
  try{
   const file=join(dir,'screen.png');signal.throwIfAborted();

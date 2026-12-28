@@ -1,3 +1,4 @@
+import {execFlag} from '../cua-cli.ts';
 import {hostIssue} from '../host.ts';
 import {accessSync,constants,lstatSync,statSync} from 'node:fs';
 import {isAbsolute,join} from 'node:path';
@@ -28,6 +29,7 @@ export async function doctor(ref?:string){
  check(major>26||major===26&&(minor>15||minor===15&&patch>=1),'Node.js 26.15.1+','Upgrade Node.js.');
  check((process.env.PATH??'').split(':').some(dir=>isAbsolute(dir)&&executable(join(dir,'pi-roam'))),'Pi Roam executable','Check PATH and Pi Roam installation.');
  check(executable(cliPath),'Cua Spaces executable','Install cua in ~/.local/bin or on the Pi server PATH. Check ownership and execute permissions.');
+ if(executable(cliPath))check(!!await execFlag(cliPath,config.home),'Cua sb exec supports stdin and --cwd','Check cua sb exec --help. Update the CLI used by Pi Roam; desktop access alone does not establish command support.');
  let bound=false,verified=false;
  try{
   if(present(root)){

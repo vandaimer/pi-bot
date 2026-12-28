@@ -1,3 +1,5 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {homedir} from 'node:os';
 import {accessSync,constants,statSync,type Stats} from 'node:fs';
 import {delimiter,isAbsolute,join} from 'node:path';
@@ -29,4 +31,17 @@ export function cuaEnv(home:string){
  const {XDG_RUNTIME_DIR,TMPDIR}=process.env;
  return {HOME:home,CUA_HOME:cuaHome(home),PATH:[join(home,'.local/bin'),'/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin'].join(delimiter),
   LANG:'C.UTF-8',DO_NOT_TRACK:'1',XDG_RUNTIME_DIR,TMPDIR};
+}
+
+// Probe the selected binary, never a VM or the user's command. Only accept
+// option declarations: examples may mention flags the CLI does not have.
+export async function execFlag(path:string,home:string,signal?:AbortSignal){
+ try{
+  const {stdout}=await promisify(execFile)(path,['sb','exec','--help'],{
+   env:cuaEnv(home),cwd:home,timeout:2500,killSignal:'SIGKILL',maxBuffer:65536,signal,encoding:'utf8'});
+  if(!/^[ \t]*(?:-\w,[ \t]+)?--cwd(?:\s|$)/m.test(stdout))return '';
+  if(/^[ \t]*(?:-\w,[ \t]+)?--stdin(?:\s|$)/m.test(stdout))return '--stdin';
+  if(/^[ \t]*-i(?:,|\s|$)/m.test(stdout))return '-i';
+  return '';
+ }catch{return ''}
 }

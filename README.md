@@ -42,7 +42,7 @@ Open the linked chat in **Coding** or the **PiBot** app to continue the same Pi 
 | Where | What you need |
 | --- | --- |
 | Pi server | Linux or experimental macOS, Node.js 26.15.1 or later, Pi Roam 1.12 with a model provider |
-| Cua | [Cua CLI](https://github.com/trycua/cua#readme) with built-in `cua mcp` (tested with CLI 0.35.6); one ready local VM. Cua chooses the runtime. |
+| Cua | [Cua CLI](https://github.com/trycua/cua#readme) with built-in `cua mcp` and `cua sb exec` supporting stdin and `--cwd` (tested with CLI 0.35.6); one ready local VM. Cua chooses the runtime. |
 | Guest | Ubuntu 24.04 with cua-spacesd desktop, `/home/cua`, Bash and GNU `timeout` |
 
 PiBot uses `cua sb ls --local --json` and `cua sb info local:NAME --json`. The CLI id is reusable, so the existing creation pin still requires the local `~/.cua/sandboxes/NAME.json` record (or an absolute `CUA_HOME` on the Pi server). A pre-existing VM without `create_id` can use its Cua-generated instance token and creation time for a local identity check. PiBot saves only a fingerprint. Missing identity fails closed. Use the default local daemon or runtime, not a custom daemon endpoint. Never attach two controllers to the same Space.
@@ -115,6 +115,7 @@ Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission de
 
 Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. It checks executable presence and binding state without changing permissions; for a binding or named Space it queries Cua. With `local:NAME` it also checks the named Space metadata. Exit codes: 0 checks passed, 1 check failed, 2 invalid arguments.
 
+- **Unexpected argument `-i` or unsupported commands**: check `cua --version` and `cua sb exec --help` on the Pi server. The desktop can work even if command streaming is missing. Check `~/.local/bin/cua` first if installed there; the server may use a different binary than your terminal. Update the selected CLI if necessary. PiBot does not retry scripts or put them in host command-line arguments.
 - **Preview opens no link**: check the service in a separate guest command with `curl --noproxy '*' -sSI --max-time 3 http://127.0.0.1:8000/` (use the actual port). `localhost` may reach only IPv6 `::1`. For Python, run `python3 -m http.server 8000 --bind 127.0.0.1` from a dedicated non-sensitive directory and keep it running. If guest IPv4 works but the preview fails, report both results separately.
 - **Creating / Starting**: PiBot checks again every five seconds while the picker is visible and Cua reports one of these states. If Cua has not written the local VM metadata yet, the Space may not appear until you select **Refresh list** after creation.
 - **Stopped**: start the VM in Cua, then refresh. PiBot does not start it automatically.

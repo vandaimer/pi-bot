@@ -38,7 +38,7 @@ test('offline target blocks calls without granting manual control',async()=>{
 test('fixed local CLI only; user text stays on stdin',()=>{
  const script='--daemon other; $(echo ignored)\ncat <<EOF\ntext\nEOF';
  const a=plan({...task,command:script});assert.deepEqual(a.args,plan(task).args);
- assert.equal(a.input,script+'\n');assert.ok(a.args.includes('local:demo'));assert.ok(a.args.includes('-i'));
+ assert.equal(a.input,script+'\n');assert.ok(a.args.includes('local:demo'));assert.ok(a.args.includes('--stdin'));
  assert.ok(plan({kind:'screen'},'/tmp/test.png').args.includes('local:demo'));
  for(const seconds of [-1,0,121,NaN])assert.throws(()=>plan({...task,seconds}));
  for(const command of ['','\0','x'.repeat(32769)])assert.throws(()=>plan({...task,command}));
@@ -159,6 +159,7 @@ test('worker registers only main-agent Space tools',async t=>{
    assert.doesNotMatch(hint,/Success!|private diagnostic/);
    return hint;
   }
+  assert.match(await run('exec-unsupported',-1),/No guest command ran.*cua sb exec --help/);
   assert.match(await run('finished',0),/does not confirm the goal.*fresh screen/);
   for(const code of [1,127,-1])assert.match(await run('finished',code),/nonzero.*Do not claim success.*safe alternative.*ask before installing or retrying/);
   for(const [state,code] of [['timeout',124],['revoked',-1],['transport-error',-1],['stopped',-1],['busy',-1],['unavailable',-1],['disabled',-1],['unlinked',-1],['unknown',0]] as const){

@@ -6,6 +6,7 @@ const home=process.env.HOME;
 if(!basename(home).startsWith('space-setup-'))process.exit(1);
 const [sb,cmd,arg,json]=process.argv.slice(2);
 if(sb!=='sb')process.exit(1);
+if(cmd==='exec'&&arg==='--help'){console.log('  -i, --stdin\\n      --cwd <CWD>');process.exit(0)}
 if(cmd==='port-forward'){
  const [guest_port,port]=process.argv.at(-1).split(':').map(Number);
  const host='127.0.0.1';

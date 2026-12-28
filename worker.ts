@@ -9,6 +9,7 @@ export function agentState<T extends {state:string}>(result:T){
 }
 // Only interpret command metadata, never infer success from guest text or a launcher.
 function commandHint(state:string,exitCode:number){
+ if(state==='exec-unsupported')return 'No guest command ran. PiBot could not verify stdin and --cwd support in the host Cua CLI. Ask the owner to check cua sb exec --help and update the CLI used by Pi Roam if necessary. Do not retry or blame the guest app.';
  if(state!=='finished')return 'Stop. The outcome is unconfirmed; do not claim success or retry without permission.';
  if(exitCode!==0)return 'The command returned a nonzero exit code. Do not claim success. Check for partial effects before proposing a retry. Offer a safe alternative if unavailable; ask before installing or retrying.';
  return 'Zero exit code alone does not confirm the goal. Check output and verify the requested result; for visible changes inspect a fresh screen, not just the launcher exit.';

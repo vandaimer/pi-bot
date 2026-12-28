@@ -363,3 +363,22 @@ test('preview watchdog closes the socket after parent death even if the CLI igno
  for(let i=0;i<65&&await alive();i++)await new Promise(r=>setTimeout(r,80));
  assert.equal(await alive(),false);
 });
+
+test('exec probes the selected CLI, sends scripts once over supported stdin, and never retries unsupported commands',t=>{
+ const {home,cliPath,bind,run}=fixture(t);bind();
+ symlinkSync(cliPath,join(dirname(cliPath),'pi-roam'));
+ for(const [help,flag] of [['  --stdin\n  --cwd <CWD>','--stdin'],['  -i  Stream stdin\n  --cwd <CWD>','-i'],['  --cwd <CWD>\nExample: docker exec -i','']]){
+  const marker=join(home,'sent');
+  writeFileSync(cliPath,cli.replace("if(cmd==='exec'",`if(cmd==='exec'){
+   if(arg==='--help'){console.log(${JSON.stringify(help)});process.exit(0)}
+   require('node:fs').appendFileSync(${JSON.stringify(marker)},arg+':'+readFileSync(0,'utf8'));process.exit(0);
+  }
+  if(cmd==='exec'`));
+  const script=`import {policy,execute} from './adapter.ts';policy();
+   const r=await execute({kind:'act',command:'pwd'},new AbortController().signal);console.log(r.state)`;
+  const result=spawnSync(process.execPath,['--input-type=module','-e',script],{cwd:new URL('../',import.meta.url),env:{HOME:home},encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),flag?'finished':'exec-unsupported');
+  if(flag){assert.equal(readFileSync(marker,'utf8'),flag+':pwd\n');unlinkSync(marker)}
+  else{assert.ok(!existsSync(marker));assert.match(run(1,'doctor'),/FAIL: Cua sb exec/)}
+ }
+});
