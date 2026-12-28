@@ -1,6 +1,8 @@
 import {displayIssues} from './display-issues.ts';
 import {connectInput,manualLabel} from './input-session.ts';
-import {connection,inspectionFailure} from './connection.ts';
+import {Agents,SpaceGuide} from './features-web.tsx';
+import {workspaceView} from './workspace-view.ts';
+import {inspectionFailure} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
 import styles from './panel.module.css';
 import {attach,exchange,type Transfer} from "./manual.ts";
@@ -105,26 +107,6 @@ type Mode=typeof modes[number]['id'];
 const displayMode=plugin('pibot.space').pageSlot<Mode>('display-mode',{
  initial:'split',stored:{version:1,schema:oneOf('chat','split','desktop')}
 });
-function Agents({space}:{space?:string}){
- const menu=useRef<HTMLDetailsElement>(null);
- useEffect(()=>{
-  const outside=(e:Event)=>{if(menu.current?.open&&!menu.current.contains(e.target as Node))menu.current.open=false};
-  document.addEventListener('pointerdown',outside);document.addEventListener('focusin',outside);
-  return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('focusin',outside)};
- },[]);
- return <details className={styles.agents} ref={menu} onKeyDown={e=>{
-  if(e.key==='Escape'&&e.currentTarget.open){e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus();e.stopPropagation()}
- }}>
-  <summary aria-label="Agents: PiBot" title="Agents">
-   <svg className={styles.mark} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="2" y="4" width="20" height="15" rx="5"/><path d="M9 10v3m6-3v3M9 22h6"/></svg>
-   <strong>PiBot</strong><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none"/></svg>
-  </summary>
-  <section className={styles.agentList} aria-label="Agents"><strong>Agents</strong>
-   <ul><li aria-current="true"><div><b>PiBot</b><span>{space?`Linked computer · ${space}`:'No linked computer'}</span></div><b aria-label="Current agent">✓</b></li></ul>
-   {space&&<p>Ask PiBot to open a website or work on files. Choose Split to watch, or Take control in the desktop toolbar to pause PiBot.</p>}
-  </section>
- </details>;
-}
 // Follow the same workspace as SessionFrame, including when chat is hidden.
 // A reader losing access is a reason to recheck, never proof of deletion.
 function BoundChat({session,recheck}:{session:SessionId,recheck:()=>void}){
@@ -139,13 +121,14 @@ function Workspace(){
  const {overlap}=useAction(api);
  const [info,setInfo]=useState<LobbyState>(),[target,choose]=useState<LobbyState['spaces'][number]>(),[busy,setBusy]=useState(false);
  const [confirm,ask]=useState(false);
+ const paused=busy||confirm||!!target;
  const [reload,refresh]=useState(0);
  // The connect/revoke reply already carries the next view, including errors.
  const skipNextInspect=useRef(false);
  const recheck=useCallback(()=>refresh(n=>n+1),[]);
  const [mode,setMode]=usePageSlot(displayMode,'workspace');
  useEffect(()=>{
-  if(!api||busy||confirm||target)return;
+  if(!api||paused)return;
   if(skipNextInspect.current){skipNextInspect.current=false;return}
   let stale=false;
   const failed=()=>{if(!stale)setInfo(previous=>inspectionFailure(previous))};
@@ -153,19 +136,16 @@ function Workspace(){
    if(r.kind!=='done')failed();else if(!stale)setInfo(r.value);
   },failed);
   return ()=>{stale=true};
- },[api,overlap,reload,confirm,busy,target]);
- const unsupported=info?.state==='unsupportedHost';
- const recovering=info?.state==='unreachable'||(!!info?.session&&info.state!=='bound');
- const watching=!target&&!busy&&!confirm&&info?.unavailable?.some(item=>item.reason==='creating'||item.reason==='starting');
+ },[api,overlap,reload,paused]);
+ const {unsupported,session,badge,watching,delay,guideState}=workspaceView(info);
  useEffect(()=>{
-  if(!api||busy||confirm||target||unsupported)return;
+  if(!api||paused||unsupported)return;
   const visible=()=>{if(!document.hidden)recheck()};
-  const delay=watching||info?.state==='archived'||info?.state==='missing'?5000:recovering||info?.state==='bound'?15000:0;
   const timer=delay?setTimeout(visible,delay):undefined;
   window.addEventListener('focus',visible);
   document.addEventListener('visibilitychange',visible);
   return ()=>{clearTimeout(timer);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible)};
- },[watching,recovering,api,info,busy,confirm,target,recheck,unsupported]);
+ },[delay,api,info,paused,recheck,unsupported]);
  async function disconnect(){
   const session=info?.session,generation=info?.generation;
   if(!api||!session||!generation||!confirm||busy)return;
@@ -183,8 +163,6 @@ function Workspace(){
    if(r.kind!=='done')throw Error();setInfo(r.value);
   }catch{setInfo({state:'failed',spaces:[]})}finally{choose(undefined);setBusy(false)}
  }
- const session=info?.state==='bound'&&info.session;
- const badge=info?.session?connection(info.state):undefined;
  return <main className={styles.app}>
   <header className={styles.head}>
    <Agents space={info?.ref?.slice(6)}/>
@@ -231,18 +209,8 @@ function Workspace(){
      <div><strong>{ref.slice(6)}</strong><span>{spaceIssues[reason][0]}</span></div>
      <p>{spaceIssues[reason][1]}</p>
     </div>)}
-    {watching&&<small>Checking again every 5 seconds</small>}
-    {info&&!info.session&&info.state!=='existing'&&<details key={info.state} className={styles.createHelp} open={info.state==='cliMissing'||info.state==='empty'||info.state==='incompatible'}>
-     <summary>How to create a Space</summary>
-     {info.state==='cliMissing'?<p>Follow the <a href="https://github.com/trycua/cua#readme" target="_blank" rel="noopener noreferrer">Cua installation guide</a>. Check <code>cua --version</code> on the Pi server. PiBot searches <code>~/.local/bin</code> and the server’s PATH. Restart Pi Roam if its PATH changed.</p>:<p>Create a separate Ubuntu desktop in Cua. Your existing Spaces stay intact.</p>}
-     <ol>
-      <li>On the Pi server, open a terminal as the user who runs Pi Roam.</li>
-      <li>Choose an unused name in place of <code>my-space</code> and run this Cua command:</li>
-     </ol>
-     <code className={styles.example} dir="ltr">cua sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --name my-space --wait desktop</code>
-     <p>Once the desktop is ready, select <strong>Refresh list</strong> here. Connecting requires your approval.</p>
-     <p>Already created one? Run <code>cua sb ls --local</code> under the same account. Check that it is an Ubuntu VM, not a container. You don’t need to recreate it to refresh.</p>
-    </details>}
+    {!paused&&watching&&<small>Checking again every 5 seconds</small>}
+    <SpaceGuide state={guideState}/>
     <button className={badge?styles.primary:styles.refresh} disabled={!api||!info} onClick={()=>{if(!badge)setInfo(undefined);recheck()}}>{info?.session?'Retry connection':'Refresh list'}</button>
    </>}
   </section></div>}

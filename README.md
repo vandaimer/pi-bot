@@ -147,6 +147,10 @@ pi-roam plugin remove "$PWD"
 
 This does not delete the VM, guest jobs, logs, older installations or unrelated files. Review them separately. If a link or job remains active, stop the affected service or VM as its owner before proceeding.
 
+## Contributing
+
+[Architecture and feature boundaries](docs/architecture.md)
+
 ## License
 
 MIT, see [LICENSE](LICENSE). Pi Roam, Cua and OS dependencies are separate software under their respective terms. No VM, CLI or OS image is bundled.

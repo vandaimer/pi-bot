@@ -22,22 +22,26 @@
     "/features/**/*.ts",
     "/desktop.mjs",
     "/*.tsx",
+    "/features/*/web.tsx",
     "/panel.module.css",
     "/plugin.json",
     "/tsconfig.json",
     "/scripts/setup.ts",
     "/scripts/doctor.ts",
+    "/scripts/check-features.mjs",
     "/docs/images/cover.png",
     "/docs/images/how-it-works.png",
     "/docs/images/picker.png",
     "/docs/images/authorize.png",
     "/SECURITY.md",
+    "/docs/architecture.md",
     "/CHANGELOG.md",
     "/LICENSE",
     "/test/mock-runtime.ts",
     "/test/*.test.ts"
   ],
   "scripts": {
+    "check:features": "node scripts/check-features.mjs",
     "test": "node --test --test-timeout=5000 test/*.test.ts features/*/tests/*.test.ts"
   },
   "keywords": [
