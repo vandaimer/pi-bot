@@ -1,3 +1,4 @@
+import {displayIssues} from './display-issues.ts';
 import {connectInput,manualLabel} from './input-session.ts';
 import {connection,inspectionFailure} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
@@ -316,6 +317,7 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
  const backup=useHeld(desktop,{},empty),snap=backup.kind==='ready'?backup.held:undefined;
  const {overlap:capture}=useAction(snap);
  const el=useRef<HTMLDivElement>(null),img=useRef<HTMLImageElement>(null);
+ const [displayError,setDisplayError]=useState('');
  const [signal,setSignal]=useState('loading'),[problem,problemSet]=useState(''),[retry,reconnect]=useState(0);
  useLayoutEffect(()=>{report(manual&&signal==='live'?(channel?'manual':problem?'blocked':'loading'):signal);return ()=>report('loading')},[report,signal,manual,channel,problem]);
  useEffect(()=>{
@@ -324,11 +326,15 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
   setSignal('loading');
   async function frame(){
    if(dead||!link)return;
-   let data='',type='live';
+   let data='',type='live',issue='transport';
    try{
     const result=await read(ctx=>link.plain.frame({session},ctx));
-    if(result.kind==='done')data=result.value;
-    if(!dead&&!data&&snap){
+    if(result.kind==='done'){data=result.value.data;issue=result.value.issue}
+   }catch{/* A failed panel RPC does not authorize input. */}
+   if(dead)return;
+   setDisplayError(!data&&Object.hasOwn(displayIssues,issue)?displayIssues[issue]+' ['+issue+']':'');
+   try{
+    if(!data&&snap){
      type='png';const result=await capture(ctx=>snap.plain.open({session},ctx));
      if(result.kind==='done')data=result.value;
     }
@@ -363,7 +369,7 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
    return ()=>{current=false;detach();channelSet(undefined);showFallback(false);hintSet('')};
   },()=>problemSet('Can’t connect the controls. Check for another open PiBot tab, then retry.'));
  },[link,send,transfer,session,manual,signal,retry]);
- const notice=heldState.kind==='failed'||heldState.kind==='unavailable'?'Display service unavailable.':signal==='loading'?'Connecting…':signal==='failed'?'No video from this Space. Check that the VM and its Cua desktop are running.':signal==='preview'?'Last snapshot · input unavailable':signal==='offline'?'Reconnecting…':signal==='png'?'Preview only · reconnecting':problem;
+ const notice=heldState.kind==='failed'||heldState.kind==='unavailable'?'Display service unavailable.':signal==='loading'?'Connecting…':signal==='failed'?'No video. '+displayError:signal==='preview'?'Last snapshot · input unavailable. '+displayError:signal==='offline'?'Reconnecting…':signal==='png'?'Preview only · reconnecting':problem;
  return <>
  <div ref={el} tabIndex={manual?0:-1} aria-label="Space desktop" className={styles.surface} style={{touchAction:manual?'none':'auto'}}>
   <img ref={img} alt="" draggable={false}/>

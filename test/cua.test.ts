@@ -31,18 +31,29 @@ test('SDK serializes real env.v1 requests to a synthetic loopback guest only',as
  await device.clipboard('w','YQ==',()=>true);
  await device.clipboard('c','',()=>true);
  const media=await video(client,MediaOpenOptions.create({requestJson:JSON.stringify({codecs:['MEDIA_CODEC_PNG'],policy:'SESSION_POLICY_VIEW_ONLY'})}));
- await media.frame();await media.close();
+ await assert.rejects(media.frame(),/format/);await media.close();
  for(const name of ['Pointer','Keyboard','SetClipboard','GetClipboard','Screenshot'])assert.ok(calls.includes('/cua.env.v1.ComputerService/'+name));
  assert.ok(calls.includes('/cua.env.v1.StreamService/OpenMedia'));
 });
 test('only newest PNG retained; release stops queued input and stale clipboard is denied',async()=>{
  let frames,closed=false;
  const media=await video({openMedia:async(_,sink)=>{frames=sink;return {isClosed:()=>false,close:()=>{closed=true}}}},{});
- for(const n of [1,2])frames.onFrame({codec:'png',data:Uint8Array.of(n).buffer});
- assert.deepEqual(await media.frame(),Buffer.of(2));await media.close();assert.ok(closed);
+ const png=Buffer.from('89504e470d0a1a0a','hex');
+ for(const n of [1,2])frames.onFrame({codec:'png',data:Uint8Array.of(...png,n).buffer});
+ assert.deepEqual(await media.frame(),Buffer.of(...png,2));await media.close();assert.ok(closed);
  let valid=true;const sent=[];
  const device=controls({pointerJson:async body=>{sent.push(JSON.parse(body));valid=false},callJson:async()=>'{"generation":"1","content":{"text":"old"}}',hotkey:async()=>{}});
  await device.input([[5,1,65535,0],[4,1,65]],()=>valid);assert.equal(sent.length,1);
  assert.deepEqual(sent[0].move.position,{x:1,y:0});
  assert.equal(await device.clipboard('c','',()=>true),'');
+});
+
+test('slow media negotiation does not block first paint; oversized captures shrink on the same client',async()=>{
+ const opening=Promise.withResolvers<any>(),sizes:number[]=[];
+ const png=Buffer.from('89504e470d0a1a0a','hex');
+ const media=await video({openMedia:()=>opening.promise,screenshot:async({maxDimension})=>{
+  sizes.push(maxDimension);return {image:maxDimension>1100?Buffer.alloc(2250001):png};
+ }},{});
+ assert.deepEqual(await media.frame(),png);assert.deepEqual(await media.frame(),png);
+ assert.deepEqual(sizes,[1600,1100,1100]);opening.resolve({close(){}});await media.close();
 });

@@ -1,8 +1,9 @@
+import {displayIssues} from './display-issues.ts';
 import {streamProcess} from './adapter.ts';
 import {control} from './control.ts';
 import {plainText} from './manual.ts';
 export function stream(start=streamProcess){
- const child=start();let closed=false,buf='',last=Date.now(),waiting:((value:string)=>void)|undefined;
+ const child=start();let issue='helper',closed=false,buf='',last=Date.now(),waiting:((value:string)=>void)|undefined;
  let seq=0,pending:{id:string,finish:(value:string)=>void}|undefined;
  const lease=control(rows=>send(JSON.stringify(rows)),()=>{
   pending?.finish('');send('clear');
@@ -16,7 +17,7 @@ export function stream(start=streamProcess){
   if(closed)return;closed=true;clearInterval(timer);pending?.finish('');waiting?.('');waiting=undefined;buf='';
   child.stdin.end('[]\n');const kill=setTimeout(()=>child.kill('SIGTERM'),800);kill.unref();
  }
- const timer=setInterval(()=>{lease.expire();if(Date.now()-last>6500)close()},400);
+ const timer=setInterval(()=>{lease.expire();if(Date.now()-last>10000){issue='timeout';close()}},400);
  child.on('error',close);child.on('close',close);child.stdin.on('error',close);child.stderr.resume();
  async function clipboard(key:string,op:'read'|'write'|'copy'|'copyTerminal',text:string){
   if(closed||!lease.owns(key)||pending||!((op==='read'||op==='copy'||op==='copyTerminal')?text==='':op==='write'&&plainText(text)))return '';
@@ -37,6 +38,7 @@ export function stream(start=streamProcess){
   let end:number;
   while((end=buf.indexOf('\n'))!==-1){
    const line=buf.slice(0,end).replace(/\r$/,'');buf=buf.slice(end+1);
+   if(line.startsWith('!')&&Object.hasOwn(displayIssues,line.slice(1))){issue=line.slice(1);close();return}
    const reply=line.length<=21900&&/^([rwct]\d{1,16}):([A-Za-z0-9+/]*={0,2})$/.exec(line);
    if(reply){if(pending?.id===reply[1])pending.finish(reply[2]);continue}
    if(!waiting||line.length>3000000||!/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(line)){close();return}
@@ -44,7 +46,7 @@ export function stream(start=streamProcess){
   }
   if(buf.length>3000000)close();
  });
- return {get closed(){return closed},close,release:lease.release,owns:lease.owns,clipboard,
+ return {get issue(){return closed?issue:''},get closed(){return closed},close,release:lease.release,owns:lease.owns,clipboard,
   input:(key:string,body:string)=>{
    if(closed)return '';
    if(body==='reset'&&lease.owns(key))pending?.finish('');

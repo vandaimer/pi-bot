@@ -25,6 +25,7 @@ export function handover(agent:ReturnType<typeof gate>,start=stream){
   access(s:string,op:string,nonce:string){
    const v=agent.access(s,op,nonce);observe(v);return v;
   },
+  issue(s:string){return observe(agent.status(s))?feed?.issue||'helper':'access'},
   async frame(s:string){
    if(!observe(agent.status(s)))return '';
    try{

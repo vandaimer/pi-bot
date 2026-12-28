@@ -37,3 +37,13 @@ test('app and side panel share only a pending frame for the authorized session',
  frame.resolve('jpeg');assert.deepEqual(await Promise.all([first,second]),['jpeg','jpeg']);assert.equal(pulls,1);
  await panel.frame('a');assert.equal(pulls,2);panel.revoke();
 });
+
+test('desktop failures expose only fixed stage codes; no session or input fallback',async()=>{
+ for(const [line,expected] of [['!sdk','sdk'],['!connect','connect'],['!raw private data','helper'],['!__proto__','helper']]){
+  const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill(){}});
+  const panel=handover(gate('a',()=>true,async()=>empty('finished')),()=>stream(()=>child as any));
+  const request=panel.frame('a');child.stdout.write(line+'\n');assert.equal(await request,'');
+  assert.equal(panel.issue('a'),expected);assert.equal(panel.issue('b'),'access');
+  panel.access('a','stop','');assert.equal(panel.input('a','','claim'),'');
+ }
+});

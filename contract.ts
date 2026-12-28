@@ -23,8 +23,8 @@ export const desktop=pibot.remote('space-viewer',{
  methods:{open:method(obj({session:SessionId}),str())}
 });
 export const live=pibot.remote('space-live',{
- version:2,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
- methods:{frame:method(obj({session:SessionId}),str()),input:method(obj({session:SessionId,key:str({max:64}),body:str({max:4096})}),str()),
+ version:3,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
+ methods:{frame:method(obj({session:SessionId}),obj({data:str(),issue:str()})),input:method(obj({session:SessionId,key:str({max:64}),body:str({max:4096})}),str()),
   clipboard:method(obj({session:SessionId,key:str({max:64}),op:oneOf('read','write','copy','copyTerminal'),text:str({max:16384})}),str())}
 });
 export const PreviewRequest=obj({action:oneOf('open','list','close'),port:opt(int({min:1,max:65535}))});

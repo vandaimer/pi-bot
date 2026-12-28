@@ -68,7 +68,19 @@ export default defineFacet(host=>{
  });
  host.serve(preview,(_params,_principal,{session})=>({forward:async args=>{if(session===pin.session)await pin.refresh(args.action==='open');return app.ports.run(session,args)}}),
   {admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
- host.serve(live,()=>({frame:async({session})=>{if(session===pin.session)await pin.refresh();return app.panel.frame(session)},input:({session,key,body})=>app.panel.input(session,key,body),
+ host.serve(live,()=>({frame:async({session})=>{
+  const active=app,bound=pin;
+  if(session!==bound.session)return {data:'',issue:'access'};
+  await bound.refresh();
+  if(active!==app)return {data:'',issue:'access'};
+  // While the first frame is pending, keep checking actual Cua readiness.
+  // Never extend a stale grant to accommodate a slow stream startup.
+  const watch=setInterval(()=>{void bound.refresh()},900);watch.unref();
+  try{
+   const data=await active.panel.frame(session);
+   return {data,issue:data?'':active.panel.issue(session)};
+  }finally{clearInterval(watch)}
+ },input:({session,key,body})=>app.panel.input(session,key,body),
   clipboard:({session,key,op,text})=>app.panel.clipboard(session,key,op,text)}),{admit:admitOwner,untraced:true});
  host.serve(desktop,()=>({open:async({session})=>{if(session===pin.session)await pin.refresh(true);return app.show(session)}}),{admit:admitOwner,untraced:true});
  host.serve(controls,()=>({access:({session,op,nonce})=>{

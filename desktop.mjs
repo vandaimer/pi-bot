@@ -2,7 +2,6 @@
 // Keep SDK handles, media tickets and native callbacks out of Pi and the browser.
 import {createInterface} from 'node:readline';
 import {setTimeout as delay} from 'node:timers/promises';
-import {pathToFileURL} from 'node:url';
 
 const names=new Map(Object.entries({
  Backspace:0xff08,Tab:0xff09,Enter:0xff0d,Escape:0xff1b,Insert:0xff63,Delete:0xffff,
@@ -69,38 +68,61 @@ export function controls(client){
  return {input,reset,clipboard};
 }
 
-export async function video(client,options){
- let media,latest,received=0;
- try{
-  media=await client.openMedia(options,{
-   onFrame(frame){
-    if(frame.codec==='png'&&frame.data.byteLength<=2250000){latest=Buffer.from(frame.data);received=performance.now()}
-   },onEvent(){}
-  },{signal:AbortSignal.timeout(3000)});
- }catch{/* No PNG media encoder: use the same Space's screenshot RPC. */}
+const png=Buffer.from('89504e470d0a1a0a','hex');
+const fits=frame=>frame.length<=2250000&&frame.subarray(0,8).equals(png);
+export async function video(client,options,format=0){
+ let media,latest,received=0,closed=false,dimension=1600;
+ // A slow encoder negotiation must not block first paint or input. Start
+ // with SDK capture, then consume the newest PNG as media becomes available.
+ const opening=Promise.resolve().then(()=>client.openMedia(options,{
+  onFrame(frame){
+   if(!closed&&frame.codec==='png'&&frame.data.byteLength<=2250000){
+    const data=Buffer.from(frame.data);
+    if(fits(data)){latest=data;received=performance.now()}
+   }
+  },onEvent(){}
+ },{signal:AbortSignal.timeout(3000)})).then(session=>{media=session}).catch(()=>{});
  return {
   async frame(){
-   if(media&&!media.isClosed()&&performance.now()-received<1000&&latest){
+   if(latest&&performance.now()-received<1000&&!media?.isClosed()){
     const frame=latest;latest=undefined;return frame;
    }
-   return Buffer.from((await client.screenshot({includeCursor:true,maxDimension:1600})).image);
+   for(;;){
+    const shot=await client.screenshot({format,includeCursor:true,maxDimension:dimension},{signal:AbortSignal.timeout(3500)});
+    const data=Buffer.from(shot.image);
+    if(fits(data))return data;
+    if(data.length<=2250000)throw new DisplayError('format');
+    if(dimension===800)throw new DisplayError('size');
+    dimension=dimension===1600?1100:800;
+   }
   },
-  async close(){await media?.close()}
+  async close(){closed=true;await opening;await media?.close()}
  };
 }
-
+class DisplayError extends Error{}
+let stage='target';
 async function run(ref){
  if(!/^local:[a-z][a-z0-9-]{0,62}$/.test(ref))throw Error();
- const {Cua,CuaConfig,MediaOpenOptions}=await import('@trycua/cua');
+ stage='sdk';
+ const {Cua,CuaConfig,MediaOpenOptions,ImageFormat}=await import('@trycua/cua');
+ stage='connect';
  const sandbox=await Cua.auto(CuaConfig.create({})).sandboxes().connect(ref);
+ stage='target';
  if(sandbox.id()!==ref||sandbox.kind()!=='vm'||sandbox.location()!=='local')throw Error();
+ stage='service';
  const client=await sandbox.spacesd(3000);
+ stage='capture';
  const display=await video(client,MediaOpenOptions.create({maxFps:20,maxDimension:1600,audio:false,
-  requestJson:JSON.stringify({codecs:['MEDIA_CODEC_PNG'],policy:'SESSION_POLICY_VIEW_ONLY'})}));
+  requestJson:JSON.stringify({codecs:['MEDIA_CODEC_PNG'],policy:'SESSION_POLICY_VIEW_ONLY'})}),ImageFormat.Png);
  const device=controls(client);
  let epoch=0,queue=Promise.resolve(),pending=0;
  const lines=createInterface({input:process.stdin});
  const output=line=>process.stdout.write(line+'\n');
+ let failed=false;
+ function fail(code){
+  if(failed)return;
+  failed=true;epoch++;output('!'+code);lines.close();
+ }
  try{
   for await(const line of lines){
    if(line==='f'){
@@ -109,7 +131,7 @@ async function run(ref){
     void display.frame().then(frame=>{
      if(!frame.length||frame.length>2250000)throw Error();
      output(frame.toString('base64'));
-    }).catch(()=>lines.close());
+    }).catch(error=>fail(error instanceof DisplayError?error.message:'capture'));
     continue;
    }
    if(line==='clear'||line==='[]')epoch++;
@@ -123,10 +145,11 @@ async function run(ref){
     const [tag,data]=line.split(':');
     const result=await device.clipboard(tag[0],data,valid).catch(()=>'');
     if(valid())output(tag+':'+result);
-   }).catch(()=>lines.close());
+   }).catch(()=>fail('input'));
   }
  }finally{epoch++;await queue;await device.reset();await display.close()}
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- run(process.argv[2]).then(()=>process.exit(),()=>process.exit(1));
+// Node resolves symlinks for import.meta.url but not necessarily argv[1].
+if(import.meta.main){
+ run(process.argv[2]).then(()=>process.exit(),()=>process.stdout.write('!'+stage+'\n',()=>process.exit(1)));
 }
