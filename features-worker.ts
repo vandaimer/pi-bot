@@ -25,3 +25,6 @@ export async function dispatch(input:Static<typeof Act>,actions:Actions):Promise
  if(candidates.length!==1||(seconds!==undefined&&command===undefined))return invalid;
  return candidates[0]();
 }
+
+export {allowed,portList} from './features/previews/ports.ts';
+export {previewHint,forwardHint,previewGuidance} from './features/previews/worker.ts';

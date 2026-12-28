@@ -1,4 +1,4 @@
-import {browserAddress,browserRequest} from './features-contract.ts';
+import {browserAddress,browserRequest,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
 import {lit,arr,int,method,obj,oneOf,opt,Server,SessionId,str,type Static} from '@earendil-works/pi-roam/v1';
 import {toolSwitches} from '@earendil-works/pi-roam/v1/harness';
 import {pibot} from './plugin.ts';
@@ -28,9 +28,7 @@ export const live=pibot.remote('space-live',{
  methods:{frame:method(obj({session:SessionId}),obj({data:str(),issue:str()})),input:method(obj({session:SessionId,key:str({max:64}),body:str({max:4096})}),str()),
   clipboard:method(obj({session:SessionId,key:str({max:64}),op:oneOf('read','write','copy','copyTerminal'),text:str({max:16384})}),str())}
 });
-export const PreviewRequest=obj({action:oneOf('open','list','close'),port:opt(int({min:1,max:65535}))});
-const Links=arr(obj({guest:int(),url:str(),expiresAt:str()}));
-export const PreviewResponse=obj({state:str(),links:Links});
+export {PreviewRequest,PreviewResponse};
 // One agent tool; keep the two wire contracts strict and independent.
 export const Act=obj({browser:opt(browserAddress),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
 export const ActResult=obj({state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
