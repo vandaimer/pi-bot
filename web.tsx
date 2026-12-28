@@ -9,7 +9,9 @@ import {workspaceView} from './workspace-view.ts';
 import {inspectionFailure,unavailableHint} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
 import styles from './panel.module.css';
-import {attach,exchange,type Transfer} from "./manual.ts";
+import {attach} from './manual.ts';
+import type {Transfer} from './clipboard.ts';
+import {ClipboardBar} from './clipboard-bar.tsx';
 import {defineFacet,int,oneOf,Translations,type SessionId} from '@earendil-works/pi-roam/v1';
 import {SessionFrame} from '@earendil-works/pi-roam/v1/web/coding';
 import {homePart,type HomeTileProps,type PixelGlyph} from '@earendil-works/pi-roam/v1/web/home';
@@ -294,27 +296,4 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
  </div>
  {fallback&&manual&&signal==='live'&&channel&&<ClipboardBar remote={channel}/>}
  </>;
-}
-function ClipboardBar({remote}:{remote:Transfer}){
- const [notice,setNotice]=useState('');
- const current=useRef<AbortController|null>(null);
- function cancel(){current.current?.abort();current.current=null}
- useEffect(()=>{
-  window.addEventListener('blur',cancel);document.addEventListener('visibilitychange',cancel);
-  return ()=>{cancel();window.removeEventListener('blur',cancel);document.removeEventListener('visibilitychange',cancel)};
- },[remote]);
- async function click(e:React.MouseEvent<HTMLButtonElement>,op:'read'){
-  if(!e.isTrusted||current.current)return;
-  const button=e.currentTarget;button.focus({preventScroll:true});
-  const task=current.current=new AbortController();
-  const valid=()=>!task.signal.aborted&&button.isConnected&&document.activeElement===button&&!document.hidden&&document.hasFocus();
-  setNotice('');
-  const ok=await exchange(op,remote,valid,navigator.clipboard);
-  if(valid())setNotice(!ok?'Check clipboard permission and text size (up to 16 KiB).':'Text copied to this device.');
-  if(current.current===task)current.current=null;
- }
- return <div className={`${styles.bar} ${styles.clip}`}>
-  <button onBlur={cancel} title="Replace the clipboard on this device with text copied in the Space" onClick={e=>void click(e,'read')}>Get text from Space</button>
-  {notice&&<span role="status">{notice}</span>}
- </div>;
 }

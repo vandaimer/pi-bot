@@ -1,7 +1,7 @@
 import {displayIssues} from './display-issues.ts';
 import {streamProcess} from './adapter.ts';
 import {control} from './control.ts';
-import {plainText} from './manual.ts';
+import {plainText} from './clipboard.ts';
 export function stream(start=streamProcess){
  const done=Promise.withResolvers<void>();
  let owner='',cleanupOnly=false,cleanExit:boolean|undefined;

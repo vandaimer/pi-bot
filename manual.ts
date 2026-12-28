@@ -1,3 +1,5 @@
+import {pasteGesture,plainText,type Transfer} from './clipboard.ts';
+
 // RFB keysyms for the guest's US keyboard. Clipboard shortcuts require a trusted gesture.
 const names:Record<string,number>={Backspace:0xff08,Tab:0xff09,Enter:0xff0d,Escape:0xff1b,Insert:0xff63,Delete:0xffff,Home:0xff50,End:0xff57,PageUp:0xff55,PageDown:0xff56,ArrowLeft:0xff51,ArrowUp:0xff52,ArrowRight:0xff53,ArrowDown:0xff54,Shift:0xffe1,Control:0xffe3,Alt:0xffe9,Meta:0xffeb,CapsLock:0xffe5,AltGraph:0xfe03};
 function symbol(e:KeyboardEvent){
@@ -134,55 +136,4 @@ export function attach(el:HTMLElement,img:HTMLImageElement,call:(body:string)=>P
  el.addEventListener('lostpointercapture',()=>{if(buttons)reset()},opts);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()},opts);
  return ()=>{abort.abort();reset();disposed=true};
-}
-
-export function plainText(value:string){
- if(typeof value!=='string'||!value||value.length>16384||value.includes('\0'))return false;
- const bytes=new TextEncoder().encode(value);
- return bytes.length<=16384&&new TextDecoder('utf-8',{ignoreBOM:true}).decode(bytes)===value;
-}
-export type Transfer=(op:'write'|'read'|'copy'|'copyTerminal',text:string)=>Promise<string>;
-// One explicit button press, no fallback to simulated paste or automatic retries.
-export async function exchange(op:'write'|'read',remote:Transfer,current:()=>boolean,local:Pick<Clipboard,'readText'|'writeText'>){
- try{
-  if(!current()||!local)return false;
-  if(op==='write'){
-   const text=await local.readText();
-   if(!current()||!plainText(text))return false;
-   return await remote(op,text)==='ok'&&current();
-  }
-  if(!local.writeText)return false;
-  const text=await remote(op,'');
-  if(!current()||!plainText(text))return false;
-  await local.writeText(text);return current();
- }catch{return false}
-}
-
-// One transfer per trusted shortcut. Prefer the native event (no clipboard
-// permission). Only fall back when the browser swallowed that very gesture.
-export function pasteGesture(focused:()=>boolean,send:(text:string,shift:boolean)=>void,
- notice:(message:string)=>void,read=()=>navigator.clipboard.readText()){
- let ticket=0,shift=false,delivered=false,timer:ReturnType<typeof setTimeout>|undefined;
- function cancel(){clearTimeout(timer);ticket++;shift=false;delivered=false}
- function deliver(text:string){
-  if(!focused()||delivered)return;
-  delivered=true;clearTimeout(timer);
-  send(text,shift);
-  timer=setTimeout(cancel,500);
- }
- async function fallback(id:number){
-  if(id!==ticket||delivered||!focused())return;
-  try{
-   const text=await read();
-   if(id===ticket)deliver(text);
-  }catch{if(id===ticket&&!delivered&&focused())notice('Allow clipboard read access to paste.')}
- }
- return {cancel,key(terminal:boolean){
-  cancel();shift=terminal;
-  const id=ticket;timer=setTimeout(()=>void fallback(id),120);
- },native(text:string){
-  if(!focused()||delivered)return;
-  if(text)deliver(text);
-  else{clearTimeout(timer);void fallback(ticket)}
- }};
 }
