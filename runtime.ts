@@ -29,7 +29,7 @@ export function runtime(pin:{session:string,match:()=>boolean,refresh?:(force:bo
   const same=agent.interval();
   if(session===pin.session)await pin.refresh?.(op.action==='open');
   if(disposed||signal?.aborted||!same())return {state:'revoked',links:[]};
-  return ports.run(session,op);
+  return ports.run(session,op,signal);
  }
  // A hidden panel stops polling. On resume, join the same readiness probe
  // as the first frame instead of treating an expired cache as a failed VM.

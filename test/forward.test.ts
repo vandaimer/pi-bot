@@ -153,3 +153,37 @@ test('expiry closes a real loopback socket; reopening and revoking close the rep
  p.revoke();await second.handle.ended;assert.equal(await alive(second.port),false);
  assert.deepEqual((await p.run('a',list)).links,[]);
 });
+
+test('runtime passes the caller signal through to the preview operation',async t=>{
+ const {runtime}=await import('../runtime.ts');
+ const app=runtime({session:'a',match:()=>true},async()=>assert.fail(),undefined);t.after(app.dispose);
+ const caller=new AbortController();
+ t.mock.method(app.ports,'run',async(_s:string,_op:unknown,signal?:AbortSignal)=>{
+  assert.equal(signal,caller.signal);return {state:'ready',links:[]};
+ });
+ assert.equal((await app.forward('a',open,caller.signal)).state,'ready');
+});
+
+for(const stage of ['CLI','HTTP'])test(`caller cancellation while waiting for ${stage} stops only the pending launch`,async t=>{
+ const f=fixture(),caller=new AbortController(),hold=Promise.withResolvers<boolean>(),checking=Promise.withResolvers<AbortSignal>();
+ const p=previews('a',status,()=>({...f.start(),ready:stage==='CLI'?hold.promise:Promise.resolve(true)}),
+  (_,signal)=>{checking.resolve(signal);return hold.promise});t.after(p.dispose);
+ assert.deepEqual(await p.run('a',open,AbortSignal.abort()),{state:'revoked',links:[]});
+ assert.deepEqual(f.stats,[0,0]);
+ const pending=p.run('a',open,caller.signal);
+ if(stage==='HTTP')await checking.promise;
+ caller.abort();assert.deepEqual(f.stats,[1,1]);
+ if(stage==='HTTP')assert.ok((await checking.promise).aborted);
+ assert.deepEqual(await pending,{state:'revoked',links:[]});
+ hold.resolve(true);assert.deepEqual((await p.run('a',list)).links,[]);
+});
+
+test('aborting after publication or during reuse leaves a shared preview intact',async t=>{
+ const f=fixture(),first=new AbortController(),second=new AbortController();let reuse=false;
+ const p=previews('a',status,f.start,(_,signal)=>reuse?
+  new Promise<boolean>(resolve=>signal.addEventListener('abort',()=>resolve(false))):Promise.resolve(true));t.after(p.dispose);
+ const link=await p.run('a',open,first.signal);assert.equal(link.state,'ready');first.abort();
+ reuse=true;const pending=p.run('a',open,second.signal);second.abort();
+ assert.deepEqual(await pending,{state:'revoked',links:[]});
+ assert.deepEqual((await p.run('a',list)).links,link.links);assert.deepEqual(f.stats,[1,0]);
+});

@@ -84,7 +84,7 @@ export function previews(bound:string,status:(session:string)=>{state:string},st
  function dispose(){closed=true;revoke();clearInterval(watch)}
  const watch=setInterval(()=>{if(active.size)access(bound)},1000);watch.unref();
  function result(state:string,links:Entry[]=[]):ForwardResult{return {state,links}}
- async function open(s:string,guest:number):Promise<ForwardResult>{
+ async function open(s:string,guest:number,signal?:AbortSignal):Promise<ForwardResult>{
   const local=portNumber(),expires=Date.now()+lifetime;
   const handle=start(guest,local);
   const link={guest,url:`http://${host}:${local}/`,expiresAt:new Date(expires).toISOString()};
@@ -93,20 +93,27 @@ export function previews(bound:string,status:(session:string)=>{state:string},st
   void handle.ended.then(()=>{
    active.delete(guest);clearTimeout(t.timer);t.live=false;t.cancel.abort();
   });
+  // The caller owns only this pending launch, never a published tunnel.
+  const cancelled=Promise.withResolvers<boolean>();
+  function cancel(){drop(t);cancelled.resolve(false)}
+  signal?.addEventListener('abort',cancel,{once:true});
+  if(signal?.aborted)cancel();
+  const wait=(work:Promise<boolean>)=>signal?Promise.race([work,cancelled.promise]):work;
   try{
-   if(!await handle.ready)return result(t.cancel.signal.aborted?'revoked':'forward_failed');
+   if(!await wait(handle.ready))return result(t.cancel.signal.aborted?'revoked':'forward_failed');
    for(let i=0;i<3;i++){
     if(access(s)!=='enabled'||t.cancel.signal.aborted)return result('revoked');
-    const ok=await probe(local,t.cancel.signal);
+    const ok=await wait(probe(local,t.cancel.signal));
     if(access(s)!=='enabled'||t.cancel.signal.aborted)return result('revoked');
     if(ok){t.live=true;return result('ready',[link])}
     if(i<2)await delay(200,undefined,{signal:t.cancel.signal});
    }
    return result('http_unavailable');
   }catch{return result(t.cancel.signal.aborted?'revoked':'forward_failed')}
-  finally{if(!t.live)drop(t)}
+  finally{signal?.removeEventListener('abort',cancel);if(!t.live)drop(t)}
  }
- async function run(s:string,{action,port}:Operation):Promise<ForwardResult>{
+ async function run(s:string,{action,port}:Operation,signal?:AbortSignal):Promise<ForwardResult>{
+  if(signal?.aborted)return result('revoked');
   const state=access(s);if(state!=='enabled')return result(state);
   if(action==='list')return result('listed',[...active.values()].filter(t=>t.live).map(t=>t.link));
   if(port===undefined||!allowed(port))return result('unsupported_port');
@@ -119,13 +126,16 @@ export function previews(bound:string,status:(session:string)=>{state:string},st
   if(old){
    if(old.cancel.signal.aborted)return result('closing');
    if(!old.live)return result('opening');
-   const ok=await probe(old.local,old.cancel.signal).catch(()=>false);
+   // Cancel just this recheck, not the shared link.
+   const check=signal?AbortSignal.any([signal,old.cancel.signal]):old.cancel.signal;
+   const ok=await probe(old.local,check).catch(()=>false);
    if(access(s)!=='enabled'||old.cancel.signal.aborted){drop(old);return result('revoked')}
+   if(signal?.aborted)return result('revoked');
    if(!ok){drop(old);return result('http_unavailable')}
    return result('ready',[old.link]);
   }
   if(active.size>=3)return result('limit');
-  try{return await open(s,port)}catch{return result('forward_failed')}
+  try{return await open(s,port,signal)}catch{return result('forward_failed')}
  }
  return {run,revoke,dispose};
 }
