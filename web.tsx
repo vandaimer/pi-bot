@@ -42,7 +42,15 @@ const spaceIssues={
  inactive:['VM not running','Start the original Space in Cua, then refresh.'],
  unverified:['VM status unverified','Check the VM and its permissions in Cua, then refresh.'],
  runtime:['VM files unavailable','PiBot cannot verify the original Space. Check the account, home directory and permissions.'],
- unknown:['Not ready','Check this Space in Cua. PiBot cannot verify its state or identity yet.']
+ recordMissing:['Record not found','Cua reports this VM ready, but PiBot cannot find its creation record. Check that Pi Roam and Cua use the same account and CUA_HOME.'],
+ recordDenied:['Record access denied','Cua reports this VM ready, but Pi Roam cannot read its creation record. Check the account and file permissions.'],
+ recordInvalid:['Unreadable record','PiBot could not read a regular JSON file for this VM. Do not edit the record or recreate the VM.'],
+ recordMismatch:['Name mismatch','The name in the creation record does not match the Space selected by Cua.'],
+ guestOS:['Guest OS not verified','PiBot expected os_type=linux in the VM record. This check is about the guest, not the Mac.'],
+ guestAddress:['Guest address not verified','Cua reports a ready local VM, but its record does not specify 127.0.0.1. PiBot cannot verify this address yet. Do not edit the record.'],
+ creationId:['Creation ID unavailable','Cua reports a ready VM, but its record lacks a valid create_id. PiBot cannot safely bind by name alone.'],
+ creationTime:['Creation time unavailable','Cua reports a ready VM, but its record lacks a valid created_at. Keep the existing VM.'],
+ unknown:['Identity not verified','Keep the existing Space. PiBot cannot verify its creation identity.']
 };
 const help:Record<string,string>={
  unsupportedHost:'This beta can’t connect to local Spaces on this operating system.',

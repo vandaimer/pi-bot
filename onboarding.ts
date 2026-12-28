@@ -3,7 +3,7 @@ import {candidate,query,checkSpace} from './inventory.ts';
 import {randomUUID} from 'node:crypto';
 import {accessSync,constants,lstatSync,mkdirSync,statSync,unlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {identity,paths,privateRoot,readBinding,validRef,validSession} from './binding.ts';
+import {identity,inspectIdentity,paths,privateRoot,readBinding,validRef,validSession} from './binding.ts';
 
 // Keep CLI setup and owner UI on the same exclusive, consent-first commit path.
 export async function grantAccess(session:string,ref:string,config=paths(),expected?:string,active=()=>true){
@@ -35,7 +35,7 @@ export function onboarding(config=paths(),now=Date.now){
    if(!config.cliPath)return {state:'cliMissing',spaces};
   }catch{return {state:'setup',spaces}}
   let records=false;
-  const unavailable:{ref:string,reason:'creating'|'starting'|'stopped'|'runtime'|'inactive'|'unverified'|'unknown'}[]=[];
+  const unavailable:{ref:string,reason:'creating'|'starting'|'stopped'|'unverified'|Exclude<ReturnType<typeof inspectIdentity>['reason'],''>}[]=[];
   try{
    const rows=await query(config);
    if(!Array.isArray(rows))throw Error();
@@ -46,8 +46,8 @@ export function onboarding(config=paths(),now=Date.now){
     const {ref,reason}=vm;
     if(seen.has(ref))throw Error('Ambiguous Space');seen.add(ref);
     if(reason!=='ready'){unavailable.push({ref,reason});continue}
-    let hash='';try{hash=identity(stateDir,ref)}catch{}
-    if(!hash){unavailable.push({ref,reason:'unknown'});continue}
+    const {hash,reason:issue}=inspectIdentity(stateDir,ref);
+    if(issue){unavailable.push({ref,reason:issue});continue}
     spaces.push({ref,hash});
    }
   }catch{return {state:'setup',spaces:[]}}

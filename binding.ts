@@ -14,10 +14,28 @@ export function validSession(s:string){return typeof s==='string'&&/^[0-9a-f]{8}
 export function validRef(ref:string){return typeof ref==='string'&&/^local:[a-z][a-z0-9-]{0,62}$/.test(ref)}
 // Cua 0.35.6 exposes only a reusable name as id. Keep the existing creation
 // pin for Linux guests, never use these files to enumerate or infer liveness.
+function identityIssue(m:Record<string,unknown>,ref:string){
+ if(!m||typeof m!=='object'||!validRef(ref)||m.name!==ref.slice(6))return 'recordMismatch';
+ if(m.os_type!=='linux')return 'guestOS';
+ if(m.host!=='127.0.0.1')return 'guestAddress';
+ if(typeof m.create_id!=='string'||!m.create_id.trim())return 'creationId';
+ if(!(typeof m.created_at==='string'?m.created_at.trim():typeof m.created_at==='number'&&Number.isFinite(m.created_at)&&m.created_at>0))return 'creationTime';
+ return '';
+}
 export function fingerprint(m:Record<string,unknown>,ref:string){
- if(!validRef(ref)||m.name!==ref.slice(6)||m.os_type!=='linux'||m.host!=='127.0.0.1'||
-    typeof m.create_id!=='string'||!m.create_id.trim()||!(typeof m.created_at==='string'?m.created_at.trim():typeof m.created_at==='number'&&Number.isFinite(m.created_at)&&m.created_at>0))return '';
+ if(identityIssue(m,ref))return '';
  return createHash('sha256').update(JSON.stringify([m.name,m.create_id,m.created_at])).digest('hex');
+}
+// Never forward filesystem errors, raw metadata or the fingerprint to the UI.
+export function inspectIdentity(stateDir:string,ref:string){
+ try{
+  const m=metadata(stateDir,ref),reason=identityIssue(m,ref);
+  return {reason,hash:reason?'':fingerprint(m,ref)} as const;
+ }catch(error){
+  const code=(error as NodeJS.ErrnoException).code;
+  const reason=code==='ENOENT'?'recordMissing':code==='EACCES'||code==='EPERM'?'recordDenied':'recordInvalid';
+  return {reason,hash:''} as const;
+ }
 }
 export function metadata(stateDir:string,ref:string):Record<string,unknown>{
  if(!validRef(ref))throw Error('Invalid Space');

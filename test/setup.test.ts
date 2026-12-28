@@ -287,3 +287,15 @@ test('inventory rejects duplicates, malformed output, failures and mismatched in
  fake(JSON.stringify({...row,id:'local:other',name:'other'}));
  assert.equal(await wizard.connect(ref,offer.ticket,true,async()=>assert.fail()),'');assert.ok(!existsSync(root));
 });
+
+test('ready VM: report the exact identity failure without disclosing metadata or offering consent',async t=>{
+ const {config,metadata,cliPath}=fixture(t),wizard=onboarding(config);
+ const row={name:'demo',id:ref,kind:'vm',location:'local',state:'running',status:'ready'};
+ writeFileSync(cliPath,`#!${process.execPath}\nconsole.log(JSON.stringify([${JSON.stringify(row)}]))`);
+ for(const [changes,reason] of [[{host:'192.168.64.5'},'guestAddress'],[{os_type:'macos'},'guestOS'],[{name:'other'},'recordMismatch'],[{create_id:null},'creationId'],[{created_at:''},'creationTime']] as const){
+  writeFileSync(metadata,JSON.stringify({...meta,...changes}));
+  assert.deepEqual(await wizard.list(),{state:'waiting',spaces:[],unavailable:[{ref,reason}]});
+ }
+ writeFileSync(metadata,'{');assert.equal((await wizard.list()).unavailable[0].reason,'recordInvalid');
+ unlinkSync(metadata);assert.equal((await wizard.list()).unavailable[0].reason,'recordMissing');
+});
