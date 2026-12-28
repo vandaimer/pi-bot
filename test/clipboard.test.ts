@@ -5,7 +5,7 @@ import {EventEmitter} from 'node:events';
 import {gate,empty} from '../gate.ts';
 import {handover} from '../handover.ts';
 import {stream} from '../stream.ts';
-import {exchange,plainText,pasteGesture} from '../manual.ts';
+import {exchange,plainText,pasteGesture} from '../clipboard.ts';
 
 const sample='Café 🐈\n$(not a command)\n\t"text"\n';
 const encoded=Buffer.from(sample).toString('base64');
@@ -103,4 +103,29 @@ test('a clipboard timeout cancels queued helper work and invalidates the previou
  assert.equal(panel.input('a',key,'ping'),'');
  const next=panel.input('a','','claim');assert.ok(next&&next!==key);
  child.stdout.write('c1:eA==\n');assert.equal(panel.input('a',next,'ping'),next);
+});
+
+test('exchange rejects invalid clipboard text before writing to either destination',async()=>{
+ for(const value of ['', 'a\0b', '\ud800', '🐈'.repeat(4097)]){
+  const writes:string[]=[];
+  const local={readText:async()=>value,writeText:async(text:string)=>{writes.push(text)}};
+  for(const direction of ['read','write'] as const){
+   const ok=await exchange(direction,async(op,text)=>{
+    if(op==='read')return value;
+    writes.push(text);return 'ok';
+   },()=>true,local);
+   assert.equal(ok,false);
+  }
+  assert.deepEqual(writes,[]);
+ }
+});
+
+test('a newer gesture supersedes an in-flight fallback and owns the terminal modifier',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const sent:[string,boolean][]=[];
+ const paste=pasteGesture(()=>true,(text,shift)=>sent.push([text,shift]),()=>assert.fail(),async()=>'stale');
+ paste.key(false);t.mock.timers.tick(120);
+ paste.key(true);await Promise.resolve();
+ paste.native(sample);t.mock.timers.tick(500);
+ assert.deepEqual(sent,[[sample,true]]);
 });
