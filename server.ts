@@ -89,6 +89,11 @@ export default defineFacet(host=>{
  host.serve(space,(_params,_principal,{session})=>({
   status:async()=>{if(session===pin.session)await pin.refresh();return fence.status(session,app.agent.status(session))},
   screen:async()=>{if(session===pin.session)await pin.refresh(true);const {state,data}=await app.agent.run(session,{kind:'screen'});return {state,data}},
+  browser:async({url})=>{
+   if(session===pin.session)await pin.refresh(true);
+   const {state,exitCode,stdout,stderr}=await app.agent.run(session,{kind:'browser',url});
+   return {state,exitCode,stdout,stderr};
+  },
   act:async args=>{if(session===pin.session)await pin.refresh(true);const {state,exitCode,stdout,stderr}=await app.agent.run(session,{kind:'act',...args});return {state,exitCode,stdout,stderr}},
  }),{admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
 });

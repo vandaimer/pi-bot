@@ -43,13 +43,19 @@ test('fixed local CLI only; user text stays on stdin',()=>{
  for(const seconds of [-1,0,121,NaN])assert.throws(()=>plan({...task,seconds}));
  for(const command of ['','\0','x'.repeat(32769)])assert.throws(()=>plan({...task,command}));
 });
+test('browser jobs send only HTTP(S) URLs on stdin to a fixed local helper',()=>{
+ const url='https://example.org/a?param=test';
+ const request=plan({kind:'browser',url});
+ assert.equal(request.input,url);assert.ok(!request.args.includes(url));assert.equal(request.args.at(-1),'browser');
+ for(const url of ['file:///tmp/test','javascript:alert(1)','https://user:pass@example.org'])assert.throws(()=>plan({kind:'browser',url}));
+});
 test('transport errors never include host diagnostics',async()=>{
  const g=gate('a',()=>true,async()=>{throw Error('sensitive')});g.access('a','enable',g.access('a','read','').nonce);
  assert.deepEqual(await g.run('a',task),empty('transport-error'));
 });
 test('worker registers only main-agent Space tools',async t=>{
  const {registerHooks}=await import('node:module');
- const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},act:x=>{record.calls.push(x);return record.reply}}});`;
+ const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},browser:x=>{record.calls.push(x);return record.reply},act:x=>{record.calls.push(x);return record.reply}}});`;
  const url='data:text/javascript,'+encodeURIComponent(stub);
  const hooks=registerHooks({resolve(specifier,context,next){if(specifier!=='./preview-ports.ts'&&context.parentURL===new URL('../worker.ts',import.meta.url).href)return {url,shortCircuit:true};return next(specifier,context)}});
  let guard;
@@ -124,6 +130,13 @@ test('worker registers only main-agent Space tools',async t=>{
   assert.deepEqual(await act({forward,seconds:10}),{state:'invalid_action'});
  }
  assert.deepEqual(await act({}),{state:'invalid_action'});
+ await t.test('a browser request opens only an explicit HTTP(S) URL, without shell or retries',async()=>{
+  record.calls=[];record.reply={state:'finished',exitCode:0};
+  for(const browser of ['file:///tmp/x','javascript:alert(1)','https://user:pass@example.com','not a URL'])assert.equal((await act({browser})).state,'invalid_action');
+  for(const extra of [{forward:{}},{command:'ls'},{seconds:1}])assert.equal((await act({browser:'https://example.com',...extra})).state,'invalid_action');
+  assert.match((await act({browser:'https://example.com'})).hint,/fresh screen/);
+  assert.deepEqual(record.calls,[{url:'https://example.com/'}]);
+ });
  await t.test('command hints distinguish shell exit from outcome without replaying or rewriting output',async()=>{
   const request={command:'example-app',seconds:10};
   async function run(state:string,exitCode:number){

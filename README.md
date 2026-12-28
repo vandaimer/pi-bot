@@ -42,12 +42,12 @@ Open the linked chat in **Coding** or the **PiBot** app to continue the same Pi 
 | Where | What you need |
 | --- | --- |
 | Pi server | Linux or experimental macOS, Node.js 26.15.1 or later, Pi Roam 1.12 with a model provider |
-| Cua | [Cua CLI](https://github.com/trycua/cua#readme) and `@trycua/cua` SDK 0.35.6; one ready local VM. Cua chooses the runtime. |
+| Cua | [Cua CLI](https://github.com/trycua/cua#readme) with built-in `cua mcp` (tested with CLI 0.35.6); one ready local VM. Cua chooses the runtime. |
 | Guest | Ubuntu 24.04 with cua-spacesd desktop, `/home/cua`, Bash and GNU `timeout` |
 
 PiBot uses `cua sb ls --local --json` and `cua sb info local:NAME --json`. The CLI id is reusable, so the existing creation pin still requires the local `~/.cua/sandboxes/NAME.json` record (or an absolute `CUA_HOME` on the Pi server). A pre-existing VM without `create_id` can use its Cua-generated instance token and creation time for a local identity check. PiBot saves only a fingerprint. Missing identity fails closed. Use the default local daemon or runtime, not a custom daemon endpoint. Never attach two controllers to the same Space.
 
-The Node SDK runs in a separate process. It requests a view-only PNG media stream without audio, falling back to Cua screenshot RPCs. The server gates pointer, keyboard and text requests separately. No global `cua do switch` or browser viewer ticket is used. For a folder installation run `npm install --ignore-scripts --omit=dev` in that folder first. Native SDK dependencies for the host platform are required.
+Only the Cua CLI is required for Cua integration. PiBot runs `cua mcp` privately over stdio with the authorized local reference on each request. The desktop refreshes with successive PNG screenshots (up to 1200 px on the long edge in Cua 0.35.6), not a video stream. Keyboard, pointer and clipboard use the same persistent process under the manual lease. There is no global target switch, external viewer ticket, separate MCP configuration or native Node SDK.
 
 Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s default tools and permissions: do not grant it Work on the host, access to personal files, or administrative tools. While the plugin is active and recognizes the binding, PiBot blocks non-PiBot agent calls in that session. This is not a host sandbox. See the [0.2.1 validation report](SECURITY-VALIDATION.md) for test results and open checks.
 
@@ -107,6 +107,7 @@ Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission de
 ## Agent operations
 
 - `status` checks the binding without running a guest command. `screen` captures a PNG.
+- `act({browser:"https://example.org/"})` asks the guest desktop to open the URL using Cua. Verify a fresh screen; a successful request is not proof of page load.
 - `act({command:"pwd",seconds:30})` runs Bash over stdin in the guest. Default timeout 30 s, maximum 120 s; combined output cap 128 KiB. Check the exit code. Do not replay interrupted writes.
 - Start a non-sensitive HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `preview-ports.ts`). Only use the loopback URL from a `ready` response. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
 
@@ -127,7 +128,7 @@ Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. 
 - **Session not connected** after setup: verify the session and restart of the intended Pi instance. Other sessions must remain disabled. Never bind a second session to work around this.
 - **Space unavailable**: verify that the original Space is running under the same account. If it was replaced, stop and investigate. Do not edit the metadata or pin files.
 - **Partial or stale binding**: if a grant was interrupted, an existing consent file can prevent retries. Verify which account and installation own it. Follow the revocation steps below before any new grant.
-- **No desktop input**: wait for takeover and focus the desktop. A preview is view-only. Check the native Cua SDK installation and guest cua-spacesd service.
+- **No desktop input**: wait for takeover and focus the desktop. A preview is view-only. Check `cua mcp --help` on the Pi server and the guest cua-spacesd service.
 
 ## Upgrading
 

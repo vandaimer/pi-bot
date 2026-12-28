@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Use Cua CLI inventory and readiness instead of reading QEMU state and host processes. Retain the creation pin. Enable experimental macOS hosts for local Ubuntu VMs.
-- Use the Cua Node SDK for media, mouse, keyboard and clipboard instead of injecting an X11 program. Use a Node watchdog for local CLI forwards.
+- Use CLI-only Cua MCP over private stdio for desktop screenshots, mouse, keyboard, clipboard and guest browser opening. No native Node SDK required. Use a Node watchdog for local CLI forwards.
 - Detect `cua` and `cua-spaces` on the server. Keep setup help visible even before the CLI is installed and retry discovery on refresh.
 
 ## [0.2.1] — Public beta

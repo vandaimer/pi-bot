@@ -1,11 +1,10 @@
-// Only fixed codes cross the helper boundary. Never relay SDK errors, URLs,
+// Only fixed codes cross the helper boundary. Never relay CLI errors, URLs,
 // tokens or the contents of stderr to the panel.
 export const displayIssues:Record<string,string>={
- sdk:'Could not load the native Cua SDK.',
- connect:'The Cua SDK could not attach to this Space.',
- target:'The SDK returned a different Space. Access blocked.',
- service:'The SDK could not reach the guest desktop service.',
- capture:'The Cua SDK could not capture the display.',
+ connect:'Could not start the Cua CLI desktop channel.',
+ target:'Invalid local Space. Access blocked.',
+ service:'The Cua CLI does not offer all required desktop tools.',
+ capture:'The Cua CLI could not capture this Space’s desktop.',
  size:'The display exceeds the frame size limit.',
  format:'The desktop service did not return a PNG.',
  input:'The desktop service rejected input.',

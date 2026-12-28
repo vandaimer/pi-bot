@@ -1,8 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createServer} from 'node:http2';
-import {embedded,MediaOpenOptions} from '@trycua/cua';
-import {controls,video} from '../desktop.mjs';
+import {spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
+import {once} from 'node:events';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {tmpdir} from 'node:os';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {controls,connect} from '../desktop.mjs';
 import {candidate} from '../inventory.ts';
 
 const ready={name:'demo',id:'local:demo',kind:'vm',location:'local',state:'running',status:'ready'};
@@ -11,49 +16,55 @@ test('Cua owns runtime selection, not the host process table',()=>{
  for(const change of [{location:'direct'},{kind:'container'},{name:'other'},{id:'host'},{name:'../x',id:'local:../x'}])assert.equal(candidate({...ready,...change}),undefined);
  for(const change of [{state:'stopped'},{state:undefined},{status:'error'},{status:undefined}])assert.notEqual(candidate({...ready,...change})?.reason,'ready');
 });
-test('SDK serializes real env.v1 requests to a synthetic loopback guest only',async t=>{
- const calls:string[]=[];
- const server=createServer();
- server.on('session',s=>t.after(()=>{s.destroy()}));
- server.on('stream',(stream,headers)=>{
-  calls.push(headers[':path']!);stream.resume();stream.on('end',()=>{
-   stream.respond({':status':200,'content-type':'application/grpc'},{waitForTrailers:true});
-   stream.on('wantTrailers',()=>stream.sendTrailers({'grpc-status':'0'}));
-   stream.end(Buffer.alloc(5)); // Empty proto response, including no media ticket
-  });
- });
- await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>{server.close()});
- const addr=server.address();assert.ok(addr&&typeof addr!=='string');
- const client=await embedded().spacesd('http://127.0.0.1:'+addr.port,undefined);
- const device=controls(client);
- await device.input([[5,1,1,2],[5,0,1,2],[5,8,2,2],[4,1,65],[4,0,65],[4,1,0xffe1]],()=>true);
- await device.reset();
- await device.clipboard('w','YQ==',()=>true);
- await device.clipboard('c','',()=>true);
- const media=await video(client,MediaOpenOptions.create({requestJson:JSON.stringify({codecs:['MEDIA_CODEC_PNG'],policy:'SESSION_POLICY_VIEW_ONLY'})}));
- await assert.rejects(media.frame(),/format/);await media.close();
- for(const name of ['Pointer','Keyboard','SetClipboard','GetClipboard','Screenshot'])assert.ok(calls.includes('/cua.env.v1.ComputerService/'+name));
- assert.ok(calls.includes('/cua.env.v1.StreamService/OpenMedia'));
+const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=';
+test('CLI-only desktop: private MCP session, pinned ref, image, input, clipboard and separate URL launch',async t=>{
+ const home=mkdtempSync(join(tmpdir(),'pibot-mcp-')),cli=join(home,'cua');
+ t.after(()=>rmSync(home,{recursive:true,force:true}));
+ writeFileSync(cli,`#!${process.execPath}
+ const [cmd,p,permissions,s,ref]=process.argv.slice(2);
+ const browser=permissions==='computer:window';
+ if(cmd!=='mcp'||p!=='--permissions'||!browser&&permissions!=='computer:screenshot,computer:click,computer:key,computer:hotkey,computer:scroll,computer:clipboard'||s!=='--sandbox'||ref!=='local:demo')process.exit(1);
+ let clip='';
+ const tools=(browser?['window_open']:['screenshot','move_cursor','mouse_down','mouse_up','key_down','key_up','hotkey','scroll','clipboard_get','clipboard_set']).map(n=>({name:'computer_'+n}));
+ require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+  const {id,method,params}=JSON.parse(line);if(!id)return;
+  let result={};
+  if(method==='tools/list')result={tools};
+  if(method==='tools/call'){
+   const {name,arguments:a}=params;
+   if(!tools.some(t=>t.name===name)||a.sandbox!==ref)process.exit(2);
+   if(browser&&a.path!=='https://example.org/')process.exit(3);
+   if(name==='computer_clipboard_set')clip=a.text;
+   result={content:[name==='computer_screenshot'?{type:'image',mimeType:'image/png',data:'${png}'}:{type:'text',text:JSON.stringify({success:true,content:clip})}]};
+  }
+  console.log(JSON.stringify({jsonrpc:'2.0',id,result}));
+ });`,{mode:0o700});
+ const helper=fileURLToPath(new URL('../desktop.mjs',import.meta.url));
+ const child=spawn(process.execPath,[helper,ready.id,cli]);t.after(()=>{child.kill()});
+ const output=createInterface({input:child.stdout})[Symbol.asyncIterator]();
+ child.stdin.write('f\n');assert.equal((await output.next()).value,png);
+ child.stdin.write('[[5,1,0,0],[4,1,65],[4,0,65],[5,0,0,0]]\nw1:SGVsbG8=\nr2:\n');
+ assert.equal((await output.next()).value,'w1:ok');assert.equal((await output.next()).value,'r2:SGVsbG8=');
+ child.stdin.end();assert.equal((await once(child,'close'))[0],0);
+ const launch=spawn(process.execPath,[helper,ready.id,cli,'browser']);launch.stdin.end('https://example.org/');
+ assert.equal((await once(launch,'close'))[0],0);
+ await assert.rejects(connect(cli,'host'));await assert.rejects(connect(cli,'direct:demo'));
+ const session=await connect(cli,ready.id);try{await assert.rejects(session.call('window_open'));await assert.rejects(session.call('shell'))}finally{session.close()}
 });
-test('only newest PNG retained; release stops queued input and stale clipboard is denied',async()=>{
- let frames,closed=false;
- const media=await video({openMedia:async(_,sink)=>{frames=sink;return {isClosed:()=>false,close:()=>{closed=true}}}},{});
- const png=Buffer.from('89504e470d0a1a0a','hex');
- for(const n of [1,2])frames.onFrame({codec:'png',data:Uint8Array.of(...png,n).buffer});
- assert.deepEqual(await media.frame(),Buffer.of(...png,2));await media.close();assert.ok(closed);
+test('input maps to screenshot pixels; cancellation drops queued buttons; repeated copy never sends stale text',async()=>{
+ const image=Buffer.from(png,'base64');image.writeUInt32BE(1200,16);image.writeUInt32BE(900,20);
  let valid=true;const sent=[];
- const device=controls({pointerJson:async body=>{sent.push(JSON.parse(body));valid=false},callJson:async()=>'{"generation":"1","content":{"text":"old"}}',hotkey:async()=>{}});
- await device.input([[5,1,65535,0],[4,1,65]],()=>valid);assert.equal(sent.length,1);
- assert.deepEqual(sent[0].move.position,{x:1,y:0});
+ const device=controls({call:async(name,args)=>{
+  if(name==='screenshot')return image.toString('base64');
+  if(name==='clipboard_get')return 'stale';
+  sent.push([name,args]);if(name==='move_cursor')valid=false;
+ }});
+ await device.frame();await device.input([[5,1,65535,0],[4,1,65]],()=>valid);
+ assert.deepEqual(sent,[['move_cursor',{x:1199,y:0}]]);
  assert.equal(await device.clipboard('c','',()=>true),'');
 });
-
-test('slow media negotiation does not block first paint; oversized captures shrink on the same client',async()=>{
- const opening=Promise.withResolvers<any>(),sizes:number[]=[];
- const png=Buffer.from('89504e470d0a1a0a','hex');
- const media=await video({openMedia:()=>opening.promise,screenshot:async({maxDimension})=>{
-  sizes.push(maxDimension);return {image:maxDimension>1100?Buffer.alloc(2250001):png};
- }},{});
- assert.deepEqual(await media.frame(),png);assert.deepEqual(await media.frame(),png);
- assert.deepEqual(sizes,[1600,1100,1100]);opening.resolve({close(){}});await media.close();
+test('invalid or unbounded desktop frames never enable control',async()=>{
+ for(const body of ['bad','a'.repeat(3000001)]){
+  const device=controls({call:async()=>body});await assert.rejects(device.frame());await assert.rejects(device.input([[4,1,65]],()=>true));
+ }
 });

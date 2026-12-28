@@ -48,6 +48,11 @@ export function policy(helper=''){
 // All CLI options are trusted constants. Guest scripts travel over stdin only.
 export function plan(job:Job,output='',ref=spaceRef){
  if(!validRef(ref))throw Error('Unbound Space');
+ if(job.kind==='browser'){
+  const url=new URL(job.url);
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.href.length>4096)throw Error('Invalid URL');
+  return {args:[desktopPath,ref,cliPath,'browser'],input:url.href,ms:15000,browser:true};
+ }
  const args=['sb'];
  if(job.kind==='screen')return {args:[...args,'screenshot',ref,'-o',output],input:'',ms:15000};
  const seconds=job.seconds??30;
@@ -58,7 +63,8 @@ function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
  return new Promise((resolve)=>{
   signal.throwIfAborted();
   if(!current?.match()){resolve(empty('unavailable'));return}
-  const child=spawn(cliPath,spec.args,{cwd:home,shell:false,env:cuaEnv(home)});
+  if(spec.browser&&!desktopPath){resolve(empty('unavailable'));return}
+  const child=spawn(spec.browser?process.execPath:cliPath,spec.args,{cwd:home,shell:false,env:cuaEnv(home)});
   const out:Buffer[]=[],err:Buffer[]=[];let total=0,reason='',force:ReturnType<typeof setTimeout>|undefined;
   const cancel=(why:string)=>{if(reason)return;reason=why;child.kill('SIGTERM');force=setTimeout(()=>child.kill('SIGKILL'),1500)};
   const abort=()=>cancel('revoked');signal.addEventListener('abort',abort,{once:true});
@@ -70,6 +76,7 @@ function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
   child.on('close',code=>{
    clearTimeout(timer);clearTimeout(force);signal.removeEventListener('abort',abort);
    if(reason||code===null){resolve(empty(reason||'transport-error'));return}
+   if(spec.browser){resolve({...empty(code===0?'finished':'browser-unconfirmed'),exitCode:code});return}
    const text=(chunks:Buffer[])=>Buffer.concat(chunks).toString('utf8').replace(/\x1b\[[0-9;]*m/g,'');
    resolve({...empty(code===124?'timeout':'finished'),exitCode:code,stdout:text(out),stderr:text(err)});
   });
@@ -78,7 +85,7 @@ function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
 }
 export async function execute(job:Job,signal:AbortSignal){
  const pin=current;if(!pin?.match())return empty('unavailable');
- if(job.kind==='act')return cli(plan(job),signal);
+ if(job.kind!=='screen')return cli(plan(job),signal);
  const dir=await mkdtemp(join(root,'shot-'));
  try{
   const file=join(dir,'screen.png');signal.throwIfAborted();
@@ -93,6 +100,6 @@ export async function execute(job:Job,signal:AbortSignal){
 }
 export function streamProcess(){
  if(!current?.match()||!desktopPath||!validRef(spaceRef))throw Error('Unavailable Space');
- return spawn(process.execPath,[desktopPath,spaceRef],
+ return spawn(process.execPath,[desktopPath,spaceRef,cliPath],
   {cwd:home,shell:false,env:cuaEnv(home)});
 }
