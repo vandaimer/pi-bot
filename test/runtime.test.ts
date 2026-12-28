@@ -41,3 +41,28 @@ for(const cause of ['takeover and handback','handback','unload','cancel'])test(`
  }
  ready.resolve();assert.equal((await action).state,'revoked');assert.equal((await preview).state,'revoked');assert.equal(calls,0);
 });
+
+for(const state of ['enabled','stopped','unavailable'])test(`resuming a hidden panel waits for readiness before reporting ${state}`,async t=>{
+ const probe=Promise.withResolvers<void>();let fresh=false,checks=0;
+ const app=runtime({session:'bound',match:()=>fresh,refresh:force=>{
+  assert.equal(force,false);checks++;return probe.promise;
+ }},async()=>empty('finished'),{read:()=>state!=='stopped',save:()=>assert.fail()});
+ t.after(app.dispose);
+ const revoke=t.mock.method(app.panel,'revoke',()=>{});
+ assert.equal((await app.access('other','read','')).state,'disabled');
+ const resume=app.access('bound','read','');
+ assert.equal(checks,1);assert.equal(revoke.mock.callCount(),0);
+ fresh=state!=='unavailable';probe.resolve();
+ assert.equal((await resume).state,state);
+ assert.equal(revoke.mock.callCount(),fresh?0:1);
+});
+
+test('takeover remains immediate during a slow panel refresh',async t=>{
+ const probe=Promise.withResolvers<void>();let manual=false;
+ const app=runtime({session:'bound',match:()=>true,refresh:()=>probe.promise},async()=>empty('finished'),
+  {read:()=>!manual,save:enabled=>{manual=!enabled}});
+ t.after(app.dispose);
+ const resume=app.access('bound','read','');
+ const stop=app.access('bound','stop','');assert.ok(manual);
+ probe.resolve();assert.equal((await stop).state,'stopped');assert.equal((await resume).state,'stopped');
+});
