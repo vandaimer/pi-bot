@@ -40,13 +40,21 @@ Use the [Pi Threads composition pattern](https://github.com/vandaimer/pi-threads
 1. Start with the behavior that must still work without it. If removing it could weaken access checks, it belongs in core.
 2. Define a narrow slot and a safe default in `features-web.tsx`. Register the component once at module scope. Do not scatter availability checks through JSX. Keep hooks in the component and undo listeners on unmount.
 3. Keep web features independent of one another. Only the composition module imports feature implementations. The current slots share the host React runtime and the plugin stylesheet. The architecture test checks literal imports as a review aid, not a security boundary.
-4. Extend the package allowlist and removal matrix when adding file types or slots. Run `npm test` and `npm run check:features` from a checkout with Node, npm, tar and Pi Roam available. The matrix packs the plugin, deletes the relevant folders and registrations in temporary copies, then runs plugin checks and boundary/view tests for all four compositions. It does not exercise a live desktop.
+4. Use one named import (an alias is fine) per `features/<name>/web.tsx` and one matching property in `const slots:Slots`, each on its own line. The removal fixture follows the imported binding, not a list of folder or slot names. Keep the package allowlist up to date for new file types.
+
+### Checking the package
+
+Run `npm test` and `npm run check:features` with Node, npm, tar and Pi Roam available. The matrix compares checkout and packaged web entries, checks for missing tests and matches each contribution to its bridge import and registration. It fails on missing fixtures or more than six contributions rather than silently skipping coverage (at most 64 builds).
+
+The intact unpacked package runs `pi-roam plugin check .` and the full `npm test`. For every other subset, including core only, the script removes the corresponding folders, imports and registrations in a fresh unpacked copy. Each reduced build runs the plugin check and portable boundary, workspace, picker, connection, recovery, desktop view, clipboard, input session and viewer tests. These checks do not exercise a live desktop.
 
 Without the menu, the workspace header still shows the linked computer and its controls. Without the guide, discovery, retry, authorization and unlink still work. Neither removal changes a wire schema or stored data.
 
-### Next slices
+### Core presentation and input
 
-Keep picker and recovery presentation in `space-picker.tsx` with display data derived by `picker-view.ts`. Selection resolves against the current workspace inventory; authorization remains a separate action. Next, isolate desktop presentation from input transport. Do not replace independent security checks with UI-derived state or a global feature registry.
+`space-picker.tsx` renders picker and recovery data from `picker-view.ts`. Selection resolves against the current workspace inventory; authorization remains a separate action.
+
+`desktop-view.ts` derives display state and notices. `desktop-bar.tsx` renders status and controls, while `clipboard-bar.tsx` handles the focused copy gesture. Keep input lifecycle in `input-session.ts`, event handling in `manual.ts` and text transfer rules in `clipboard.ts`. These are core paths, not optional slots. Display state never grants consent or an input lease.
 
 ### HTTP previews
 
