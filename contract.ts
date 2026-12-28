@@ -1,3 +1,4 @@
+import {browserAddress,browserRequest} from './features-contract.ts';
 import {lit,arr,int,method,obj,oneOf,opt,Server,SessionId,str,type Static} from '@earendil-works/pi-roam/v1';
 import {toolSwitches} from '@earendil-works/pi-roam/v1/harness';
 import {pibot} from './plugin.ts';
@@ -11,7 +12,7 @@ export const Output=obj({state:str(),exitCode:int(),stdout:str(),stderr:str()});
 export const Shot=obj({state:str(),data:str()});
 export const space=pibot.remote('space',{
  version:2,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
- methods:{status:method(obj({}),Status),screen:method(obj({}),Shot),act:method(Command,Output),browser:method(obj({url:str({min:1,max:4096})}),Output)}
+ methods:{status:method(obj({}),Status),screen:method(obj({}),Shot),act:method(Command,Output),browser:method(browserRequest,Output)}
 });
 export const controls=pibot.remote('space-controls',{
  version:1,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
@@ -31,7 +32,7 @@ export const PreviewRequest=obj({action:oneOf('open','list','close'),port:opt(in
 const Links=arr(obj({guest:int(),url:str(),expiresAt:str()}));
 export const PreviewResponse=obj({state:str(),links:Links});
 // One agent tool; keep the two wire contracts strict and independent.
-export const Act=obj({browser:opt(str({min:1,max:4096})),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
+export const Act=obj({browser:opt(browserAddress),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
 export const ActResult=obj({state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
 export const preview=pibot.remote('space-preview',{
  version:1,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},

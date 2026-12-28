@@ -1,3 +1,4 @@
+import {dispatch} from './features-worker.ts';
 import {portList,forwardHint} from './preview-ports.ts';
 import {agentKind,agentTool,defineFacet,lit,obj,opt,str} from '@earendil-works/pi-roam/v1';
 import {chord,CODEMODE_TOOL_NAME,defineExtension,hook,section,ToolTask} from '@earendil-works/pi-roam/v1/worker';
@@ -78,7 +79,7 @@ Ask before forwarding unless the person requested a link. Never use Pi Roam port
     return {output:[image],structuredOutput:{state,image}};
    }}),
   defineTool({scope:'main',name:agentTool(Tools.name,'act'),description:`Open sites in the visible guest browser, launch apps or do VM work. Choose exactly one: browser, forward or command. browser: HTTP(S) URL for the visible default browser in the pinned guest. Verify with a fresh screen. forward:{action:"open"|"list"|"close",port?:number} uses guest ports ${portList} and manages local HTTP links for non-sensitive guest sites only. Open/close take the guest port, e.g. 5173. Unauthenticated server loopback only; other local processes can connect. Never reuse expired or closed URLs. Max 3 links, 60 min. Closing leaves the guest app running. command: run a Bash script ONLY in the pinned local Space. Starts in /home/cua each time. command: script (heredocs supported); seconds: 1–120, default 30. Output cap 128 KiB. No host paths. Check state, exitCode, stdout, stderr and hint. Stopping cannot guarantee detached jobs terminate.`,parameters:Act,structuredOutputSchema:ActResult,
-   execute:async ({command,seconds,forward,browser},_api,context)=>{
+   execute:async (input,_api,context)=>{
     // A fresh read answers who has control now, not why the operation stopped.
     // Never rerun a command or return a stale result to obtain this information.
     async function interruption(state:string){
@@ -91,23 +92,19 @@ Ask before forwarding unless the person requested a link. Never use Pi Roam port
       'Manual control is not confirmed. Do not ask for control back. Explain that access needs checking.';
      return 'Stop. The outcome is unconfirmed; do not claim success or retry without permission. '+why+now;
     }
-    if(browser!==undefined){
-     if(command!==undefined||seconds!==undefined||forward!==undefined)return answered({state:'invalid_action'});
-     let url:URL;try{url=new URL(browser)}catch{return answered({state:'invalid_action'})}
-     if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.href.length>4096)return answered({state:'invalid_action'});
-     const result=agentState(await chord(async ctx=>(await ctx.get(space,{})).browser({url:url.href},ctx),context));
-     return answered({...result,hint:await interruption(result.state)??commandHint(result.state,result.exitCode)});
+    async function withCommandHint<T extends {state:string,exitCode:number}>(reply:T){
+     const result=agentState(reply);
+     return {...result,hint:await interruption(result.state)??commandHint(result.state,result.exitCode)};
     }
-    if(forward!==undefined){
-     if(command!==undefined||seconds!==undefined)return answered({state:'invalid_action'});
-     const result=agentState(await chord(async ctx=>(await ctx.get(preview,{})).forward(forward,ctx),context));
-     const hint=await interruption(result.state)??forwardHint(result.state,forward.action,forward.port);
-     return answered(hint?{...result,hint}:result);
-    }
-    if(command===undefined)return answered({state:'invalid_action'});
-    const args=seconds===undefined?{command}:{command,seconds};
-    const result=agentState(await chord(async ctx=>(await ctx.get(space,{})).act(args,ctx),context));
-    return answered({...result,hint:await interruption(result.state)??commandHint(result.state,result.exitCode)});
+    return answered(await dispatch(input,{
+     browser:async args=>withCommandHint(await chord(async ctx=>(await ctx.get(space,{})).browser(args,ctx),context)),
+     command:async args=>withCommandHint(await chord(async ctx=>(await ctx.get(space,{})).act(args,ctx),context)),
+     forward:async args=>{
+      const result=agentState(await chord(async ctx=>(await ctx.get(preview,{})).forward(args,ctx),context));
+      const hint=await interruption(result.state)??forwardHint(result.state,args.action,args.port);
+      return hint?{...result,hint}:result;
+     },
+    }));
    }}),
  ]);
 });

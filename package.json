@@ -19,6 +19,7 @@
   },
   "files": [
     "/*.ts",
+    "/features/**/*.ts",
     "/desktop.mjs",
     "/*.tsx",
     "/panel.module.css",
@@ -37,7 +38,7 @@
     "/test/*.test.ts"
   ],
   "scripts": {
-    "test": "node --test --test-timeout=5000 test/*.test.ts"
+    "test": "node --test --test-timeout=5000 test/*.test.ts features/*/tests/*.test.ts"
   },
   "keywords": [
     "pi-roam-plugin"

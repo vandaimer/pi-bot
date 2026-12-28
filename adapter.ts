@@ -1,3 +1,4 @@
+import {browserUrl} from './features-server.ts';
 import {choice} from './choice.ts';
 import {checkSpace} from './inventory.ts';
 import {cuaEnv,execFlag} from './cua-cli.ts';
@@ -50,9 +51,9 @@ export function policy(helper=''){
 export function plan(job:Job,output='',ref=spaceRef,stdin:'--stdin'|'-i'='--stdin'){
  if(!validRef(ref))throw Error('Unbound Space');
  if(job.kind==='browser'){
-  const url=new URL(job.url);
-  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.href.length>4096)throw Error('Invalid URL');
-  return {args:[desktopPath,ref,cliPath,'browser'],input:url.href,ms:15000,browser:true};
+  const url=browserUrl(job.url);
+  if(!url)throw Error('Invalid URL');
+  return {args:[desktopPath,ref,cliPath,'browser'],input:url,ms:15000,browser:true};
  }
  const args=['sb'];
  if(job.kind==='screen')return {args:[...args,'screenshot',ref,'-o',output],input:'',ms:15000};
