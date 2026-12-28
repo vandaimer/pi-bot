@@ -10,8 +10,8 @@ export type Command=Static<typeof Command>;
 export const Output=obj({state:str(),exitCode:int(),stdout:str(),stderr:str()});
 export const Shot=obj({state:str(),data:str()});
 export const space=pibot.remote('space',{
- version:1,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
- methods:{status:method(obj({}),Status),screen:method(obj({}),Shot),act:method(Command,Output)}
+ version:2,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
+ methods:{status:method(obj({}),Status),screen:method(obj({}),Shot),act:method(Command,Output),browser:method(obj({url:str({min:1,max:4096})}),Output)}
 });
 export const controls=pibot.remote('space-controls',{
  version:1,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
@@ -23,24 +23,24 @@ export const desktop=pibot.remote('space-viewer',{
  methods:{open:method(obj({session:SessionId}),str())}
 });
 export const live=pibot.remote('space-live',{
- version:2,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
- methods:{frame:method(obj({session:SessionId}),str()),input:method(obj({session:SessionId,key:str({max:64}),body:str({max:4096})}),str()),
+ version:3,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
+ methods:{frame:method(obj({session:SessionId}),obj({data:str(),issue:str()})),input:method(obj({session:SessionId,key:str({max:64}),body:str({max:4096})}),str()),
   clipboard:method(obj({session:SessionId,key:str({max:64}),op:oneOf('read','write','copy','copyTerminal'),text:str({max:16384})}),str())}
 });
 export const PreviewRequest=obj({action:oneOf('open','list','close'),port:opt(int({min:1,max:65535}))});
 const Links=arr(obj({guest:int(),url:str(),expiresAt:str()}));
 export const PreviewResponse=obj({state:str(),links:Links});
 // One agent tool; keep the two wire contracts strict and independent.
-export const Act=obj({command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
+export const Act=obj({browser:opt(str({min:1,max:4096})),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
 export const ActResult=obj({state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
 export const preview=pibot.remote('space-preview',{
  version:1,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
  methods:{forward:method(PreviewRequest,PreviewResponse)}
 });
 export const PiBotApp=pibot.app('computer');
-const Lobby=obj({state:str(),unavailable:opt(arr(obj({ref:str(),reason:oneOf('creating','starting','stopped','runtime','inactive','unverified','unknown')}))),spaces:arr(obj({ref:str(),ticket:str()})),session:opt(SessionId),ref:opt(str()),generation:opt(str())});
+const Lobby=obj({state:str(),unavailable:opt(arr(obj({ref:str(),reason:oneOf('creating','starting','stopped','runtime','inactive','unverified','unknown','recordMissing','recordDenied','recordInvalid','recordMismatch','guestOS','guestAddress','creationId','creationTime')}))),spaces:arr(obj({ref:str(),ticket:str()})),session:opt(SessionId),ref:opt(str()),generation:opt(str())});
 export type LobbyState=Static<typeof Lobby>;
 export const setup=pibot.remote('owner-setup',{
- version:3,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
+ version:4,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
  methods:{inspect:method(obj({}),Lobby),revoke:method(obj({session:SessionId,generation:str({max:64})}),Lobby),connect:method(obj({ref:str({max:69}),ticket:str({max:64}),consent:lit('persistent-agent-access')}),Lobby)}
 });

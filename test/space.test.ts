@@ -31,17 +31,23 @@ test('offline target blocks calls without granting manual control',async()=>{
  g.access('a','enable',g.access('a','read','').nonce);match=false;
  assert.equal((await g.run('a',task)).state,'unavailable');match=true;
  assert.equal(g.status('a').state,'enabled');
- const m={name:'demo',runtime_type:'qemu',os_type:'linux',host:'127.0.0.1',status:'running',create_id:'1',created_at:'start'};
+ const m={name:'demo',os_type:'linux',host:'127.0.0.1',create_id:'1',created_at:'start'};
  assert.ok(fingerprint(m));assert.notEqual(fingerprint(m),fingerprint({...m,create_id:'2'}));
  for(const field of Object.keys(m))assert.equal(fingerprint({...m,[field]:''}),'');
 });
 test('fixed local CLI only; user text stays on stdin',()=>{
  const script='--daemon other; $(echo ignored)\ncat <<EOF\ntext\nEOF';
  const a=plan({...task,command:script});assert.deepEqual(a.args,plan(task).args);
- assert.equal(a.input,script+'\n');assert.ok(a.args.includes('local:demo'));assert.ok(a.args.includes('-i'));
+ assert.equal(a.input,script+'\n');assert.ok(a.args.includes('local:demo'));assert.ok(a.args.includes('--stdin'));
  assert.ok(plan({kind:'screen'},'/tmp/test.png').args.includes('local:demo'));
  for(const seconds of [-1,0,121,NaN])assert.throws(()=>plan({...task,seconds}));
  for(const command of ['','\0','x'.repeat(32769)])assert.throws(()=>plan({...task,command}));
+});
+test('browser jobs send only HTTP(S) URLs on stdin to a fixed local helper',()=>{
+ const url='https://example.org/a?param=test';
+ const request=plan({kind:'browser',url});
+ assert.equal(request.input,url);assert.ok(!request.args.includes(url));assert.equal(request.args.at(-1),'browser');
+ for(const url of ['file:///tmp/test','javascript:alert(1)','https://user:pass@example.org'])assert.throws(()=>plan({kind:'browser',url}));
 });
 test('transport errors never include host diagnostics',async()=>{
  const g=gate('a',()=>true,async()=>{throw Error('sensitive')});g.access('a','enable',g.access('a','read','').nonce);
@@ -49,7 +55,7 @@ test('transport errors never include host diagnostics',async()=>{
 });
 test('worker registers only main-agent Space tools',async t=>{
  const {registerHooks}=await import('node:module');
- const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},act:x=>{record.calls.push(x);return record.reply}}});`;
+ const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},browser:x=>{record.calls.push(x);return record.reply},act:x=>{record.calls.push(x);return record.reply}}});`;
  const url='data:text/javascript,'+encodeURIComponent(stub);
  const hooks=registerHooks({resolve(specifier,context,next){if(specifier!=='./preview-ports.ts'&&context.parentURL===new URL('../worker.ts',import.meta.url).href)return {url,shortCircuit:true};return next(specifier,context)}});
  let guard;
@@ -81,6 +87,16 @@ test('worker registers only main-agent Space tools',async t=>{
    assert.match(prompt,/state finished and exitCode 0.*stdout and stderr/);
    assert.match(prompt,/launcher .*does not confirm the goal.*fresh screen.*remains unconfirmed/);
   }
+ });
+ await t.test('both preview instructions distinguish IPv4 HTTP from an IPv6-only localhost listener',async()=>{
+  record.state='enabled';
+  for(const prompt of [await render({}),record.settings.instructions]){
+   assert.match(prompt,/python3 -m http.server 8000 --bind 127\.0\.0\.1/);
+   assert.match(prompt,/SEPARATE act .*127\.0\.0\.1:8000/);
+   assert.match(prompt,/forward:\{action:"open",port:8000/);
+  }
+  const failed=await record.tools[2].execute({forward:{action:'open',port:8000}});
+  assert.match(failed.hint,/127\.0\.0\.1:8000\/.*IPv6.*--bind 127\.0\.0\.1/);
  });
  await t.test('lost access still gets plain language guidance without private errors',async()=>{
   record.state='unlinked';
@@ -124,6 +140,13 @@ test('worker registers only main-agent Space tools',async t=>{
   assert.deepEqual(await act({forward,seconds:10}),{state:'invalid_action'});
  }
  assert.deepEqual(await act({}),{state:'invalid_action'});
+ await t.test('a browser request opens only an explicit HTTP(S) URL, without shell or retries',async()=>{
+  record.calls=[];record.reply={state:'finished',exitCode:0};
+  for(const browser of ['file:///tmp/x','javascript:alert(1)','https://user:pass@example.com','not a URL'])assert.equal((await act({browser})).state,'invalid_action');
+  for(const extra of [{forward:{}},{command:'ls'},{seconds:1}])assert.equal((await act({browser:'https://example.com',...extra})).state,'invalid_action');
+  assert.match((await act({browser:'https://example.com'})).hint,/fresh screen/);
+  assert.deepEqual(record.calls,[{url:'https://example.com/'}]);
+ });
  await t.test('command hints distinguish shell exit from outcome without replaying or rewriting output',async()=>{
   const request={command:'example-app',seconds:10};
   async function run(state:string,exitCode:number){
@@ -136,6 +159,12 @@ test('worker registers only main-agent Space tools',async t=>{
    assert.doesNotMatch(hint,/Success!|private diagnostic/);
    return hint;
   }
+  record.state='enabled';
+  assert.match(await run('access-unverified',-1),/could not keep verifying access.*enabled now.*Do not ask for control back/);
+  assert.match(await run('revoked',-1),/enabled now.*inspect existing work/);
+  record.state='stopped';assert.match(await run('revoked',-1),/Manual control is confirmed now.*Return control/);
+  record.offline=true;assert.match(await run('revoked',-1),/not confirmed.*Do not ask for control back/);record.offline=false;
+  assert.match(await run('exec-unsupported',-1),/No guest command ran.*cua sb exec --help/);
   assert.match(await run('finished',0),/does not confirm the goal.*fresh screen/);
   for(const code of [1,127,-1])assert.match(await run('finished',code),/nonzero.*Do not claim success.*safe alternative.*ask before installing or retrying/);
   for(const [state,code] of [['timeout',124],['revoked',-1],['transport-error',-1],['stopped',-1],['busy',-1],['unavailable',-1],['disabled',-1],['unlinked',-1],['unknown',0]] as const){

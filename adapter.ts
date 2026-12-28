@@ -1,46 +1,71 @@
+import {choice} from './choice.ts';
+import {checkSpace} from './inventory.ts';
+import {cuaEnv,execFlag} from './cua-cli.ts';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
-import {spawn} from 'node:child_process';
+import {spawn,type ChildProcessWithoutNullStreams} from 'node:child_process';
 import {paths,readBinding,validRef} from './binding.ts';
 import {empty,type Job,type Reply} from './gate.ts';
 const home=homedir();
 const config=paths(home);
-const {root,stateDir}=config;
+const {root}=config;
 // Resolve on a new binding, not on module import alone. Do not silently
 // switch executables mid-session when PATH contents change.
 export let cliPath='';
-export {stateDir};
+
 export let spaceRef='';
 let current:ReturnType<typeof readBinding>|undefined;
 // Load once per server start. Never retarget an existing gate or in-flight operation.
-export function policy(){
+let desktopPath='';
+export function policy(helper=''){
+ desktopPath=helper;
  const pin=current=readBinding();
  cliPath=config.cliPath;
  spaceRef=pin.ref;
- function status(){
-  if(current!==pin)return 'unavailable';
-  const state=pin.status();
-  if(state!=='ready')return state;
-  if(!cliPath)cliPath=config.cliPath;
-  return cliPath?'ready':'cliMissing';
+ // Never spawn per mouse event. Refresh on demand and coalesce concurrent
+ // readers. Expired checks fail closed even if a subsequent CLI call hangs.
+ let last=-Infinity,state='unverified',pending:Promise<void>|undefined;
+ function refresh(force=false){
+  if(current!==pin||!pin.match())return;
+  if(pending)return pending;
+  if(!force&&performance.now()-last<850)return;
+  const path=config.cliPath;
+  if(!path||cliPath&&path!==cliPath){state='cliMissing';return}
+  cliPath=path;
+  pending=checkSpace({...config,cliPath:path},pin.ref).then(result=>{
+   state=result;last=performance.now();
+  }).finally(()=>{pending=undefined});
+  return pending;
  }
- return {session:pin.session,generation:pin.generation,status,match:()=>status()==='ready'};
+ function status(){
+  if(current!==pin||!pin.match())return 'unavailable';
+  void refresh();
+  if(!cliPath||state==='cliMissing')return 'cliMissing';
+  return performance.now()-last<2500?state:'unverified';
+ }
+ return {session:pin.session,generation:pin.generation,refresh,status,match:()=>status()==='ready'};
 }
 // All CLI options are trusted constants. Guest scripts travel over stdin only.
-export function plan(job:Job,output='',ref=spaceRef){
+export function plan(job:Job,output='',ref=spaceRef,stdin:'--stdin'|'-i'='--stdin'){
  if(!validRef(ref))throw Error('Unbound Space');
- const args=['--embedded','--state-dir',stateDir,'sb'];
+ if(job.kind==='browser'){
+  const url=new URL(job.url);
+  if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.href.length>4096)throw Error('Invalid URL');
+  return {args:[desktopPath,ref,cliPath,'browser'],input:url.href,ms:15000,browser:true};
+ }
+ const args=['sb'];
  if(job.kind==='screen')return {args:[...args,'screenshot',ref,'-o',output],input:'',ms:15000};
  const seconds=job.seconds??30;
  if(!Number.isInteger(seconds)||seconds<1||seconds>120||!job.command.trim()||job.command.length>32768||job.command.includes('\0'))throw Error('Invalid request');
- return {args:[...args,'exec','-i','--cwd','/home/cua',ref,'--','/usr/bin/timeout','-k','2',String(seconds),'/bin/bash','--noprofile','--norc','-s'],input:job.command+'\n',ms:(seconds+6)*1000};
+ return {args:[...args,'exec',stdin,'--cwd','/home/cua',ref,'--','/usr/bin/timeout','-k','2',String(seconds),'/bin/bash','--noprofile','--norc','-s'],input:job.command+'\n',ms:(seconds+6)*1000};
 }
 function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
  return new Promise((resolve)=>{
   signal.throwIfAborted();
   if(!current?.match()){resolve(empty('unavailable'));return}
-  const child=spawn(cliPath,spec.args,{cwd:home,shell:false,env:{HOME:home,PATH:'/usr/bin:/bin:'+join(home,'.local/bin'),LANG:'C.UTF-8',DO_NOT_TRACK:'1',XDG_RUNTIME_DIR:'/run/user/'+process.getuid!()}});
+  if(spec.browser&&!desktopPath){resolve(empty('unavailable'));return}
+  const child=spawn(spec.browser?process.execPath:cliPath,spec.args,{cwd:home,shell:false,env:cuaEnv(home)});
   const out:Buffer[]=[],err:Buffer[]=[];let total=0,reason='',force:ReturnType<typeof setTimeout>|undefined;
   const cancel=(why:string)=>{if(reason)return;reason=why;child.kill('SIGTERM');force=setTimeout(()=>child.kill('SIGKILL'),1500)};
   const abort=()=>cancel('revoked');signal.addEventListener('abort',abort,{once:true});
@@ -52,6 +77,7 @@ function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
   child.on('close',code=>{
    clearTimeout(timer);clearTimeout(force);signal.removeEventListener('abort',abort);
    if(reason||code===null){resolve(empty(reason||'transport-error'));return}
+   if(spec.browser){resolve({...empty(code===0?'finished':'browser-unconfirmed'),exitCode:code});return}
    const text=(chunks:Buffer[])=>Buffer.concat(chunks).toString('utf8').replace(/\x1b\[[0-9;]*m/g,'');
    resolve({...empty(code===124?'timeout':'finished'),exitCode:code,stdout:text(out),stderr:text(err)});
   });
@@ -60,7 +86,14 @@ function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
 }
 export async function execute(job:Job,signal:AbortSignal){
  const pin=current;if(!pin?.match())return empty('unavailable');
- if(job.kind==='act')return cli(plan(job),signal);
+ if(job.kind==='browser')return cli(plan(job),signal);
+ if(job.kind==='act'){
+  const path=cliPath,flag=await execFlag(path,home,signal);
+  signal.throwIfAborted();
+  if(current!==pin||path!==cliPath||!pin.match())return empty('unavailable');
+  if(!flag)return empty('exec-unsupported');
+  return cli(plan(job,'',pin.ref,flag),signal);
+ }
  const dir=await mkdtemp(join(root,'shot-'));
  try{
   const file=join(dir,'screen.png');signal.throwIfAborted();
@@ -73,7 +106,18 @@ export async function execute(job:Job,signal:AbortSignal){
   return {...empty('finished'),data:png.toString('base64')};
  }finally{await rm(dir,{recursive:true,force:true})}
 }
-export function streamProcess(script:string){
- if(!current?.match())throw Error('Unavailable Space');
- return spawn(cliPath,['--embedded','--state-dir',stateDir,'sb','exec','-i',spaceRef,'--','/usr/bin/python3','-I','-u','-c',script],{cwd:home,shell:false,env:{HOME:home,PATH:'/usr/bin:/bin:'+join(home,'.local/bin'),LANG:'C.UTF-8',DO_NOT_TRACK:'1',XDG_RUNTIME_DIR:'/run/user/'+process.getuid!()}});
+export function streamProcess(ownsLease:()=>boolean){
+ if(!current?.match()||!desktopPath||!validRef(spaceRef))throw Error('Unavailable Space');
+ const pin=current;
+ const child=spawn(process.execPath,[desktopPath,spaceRef,cliPath],
+  {cwd:home,shell:false,env:cuaEnv(home),stdio:['pipe','pipe','pipe','ipc']});
+ // A failed MCP channel cannot release a held modifier. Authorize a single
+ // cleanup connection only while the original manual grant is still valid.
+ let stage='release';
+ child.on('message',message=>{
+  const allowed=!!stage&&message===stage&&ownsLease()&&current===pin&&pin.match()&&choice(root).read()===false;
+  stage=allowed&&stage==='release'?'confirm':'';
+  if(child.connected)child.send(allowed,()=>{});
+ });
+ return child as ChildProcessWithoutNullStreams;
 }

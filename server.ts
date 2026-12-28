@@ -1,3 +1,4 @@
+import {pluginFile} from '@earendil-works/chord/plugins';
 import {choice} from './choice.ts';
 import {allow,contribute,untilAborted,constant,defineFacet,deny} from '@earendil-works/pi-roam/v1';
 import {switchesValue} from '@earendil-works/pi-roam/v1/harness';
@@ -16,11 +17,11 @@ const switches=pibot.thingValue(Tools,'switches',switchesValue(names));
 export default defineFacet(host=>{
  serveToolSwitches(host,Tools,names,switches);
  const wizard=onboarding();
- let pin=policy(),saved=choice(),app=runtime(pin,execute,saved),disposed=false;
+ let pin=policy(pluginFile('desktop.mjs')),saved=choice(),app=runtime(pin,execute,saved),disposed=false;
  const fence=sessionFence();
  fence.remember(pin.session);
  function reload(){
-  app.dispose();pin=policy();saved=choice();app=runtime(pin,execute,saved);fence.remember(pin.session);
+  app.dispose();pin=policy(pluginFile('desktop.mjs'));saved=choice();app=runtime(pin,execute,saved);fence.remember(pin.session);
  }
  const sessions=recovery(()=>disposed?undefined:pin,(session,generation)=>{
   // Do not automatically unlink a missing, unsafe or unrelated consent file.
@@ -37,11 +38,12 @@ export default defineFacet(host=>{
  async function inspect(ctx:Ctx<PiRoamPrincipal>){
   const start=pin,status=await check(ctx);
   if(!pin.session)return wizard.list();
+  if(status==='live')await start.refresh();
   const availability=start!==pin?'unchecked':status==='live'?pin.status():status;
   const state=availability==='ready'?'bound':availability;
   return {state,ref:spaceRef,generation:pin.generation,session:pin.session as SessionId,spaces:[]};
  }
- host.serve(setup,()=>({inspect:(_,ctx)=>inspect(ctx),revoke:({session,generation},ctx)=>{
+ host.serve(setup,()=>({inspect:(_,ctx)=>inspect(ctx),revoke:async({session,generation},ctx)=>{
   if(disposed||ctx.principal?.kind!=='person'||session!==pin.session||generation!==pin.generation||!wizard.revoke(session,generation))return {state:'revokeFailed',spaces:[]};
   reload();return inspect(ctx);
  },connect:async({ref,ticket,consent},ctx)=>{
@@ -55,26 +57,34 @@ export default defineFacet(host=>{
    fence.remember(created);
    if(disposed||ctx.abortSignal?.aborted)throw Error('Cancelled');
    return created;
-  });
+  },()=>!disposed&&!ctx.abortSignal?.aborted);
   if(!session||disposed)return {state:'failed',spaces:[]};
-  // A session removed during creation is reported as missing, not connected.
   reload();return inspect(ctx);
  }}),{admit:admitOwner,untraced:true});
  contribute(host,pibot.id('preview-lifetime'),self=>{
-  self.contribute(SessionRemoved,async session=>{sessions.removed(session)});
+  self.contribute(SessionRemoved,async session=>{wizard.sessionRemoved(session);sessions.removed(session)});
   self.onLive(async ctx=>{try{await untilAborted(ctx)}finally{disposed=true;app.dispose()}});
  });
- host.serve(preview,(_params,_principal,{session})=>({forward:args=>app.ports.run(session,args)}),
+ host.serve(preview,(_params,_principal,{session})=>({forward:(args,ctx)=>app.forward(session,args,ctx.abortSignal)}),
   {admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
- host.serve(live,()=>({frame:({session})=>app.panel.frame(session),input:({session,key,body})=>app.panel.input(session,key,body),
+ host.serve(live,()=>({frame:async({session})=>{
+  const active=app,bound=pin;
+  if(session!==bound.session)return {data:'',issue:'access'};
+  await bound.refresh();
+  if(active!==app)return {data:'',issue:'access'};
+  const data=await active.panel.frame(session,bound.refresh);
+  return {data,issue:data?'':active.panel.issue(session)};
+ },input:async({session,key,body})=>app.panel.input(session,key,body),
   clipboard:({session,key,op,text})=>app.panel.clipboard(session,key,op,text)}),{admit:admitOwner,untraced:true});
- host.serve(desktop,()=>({open:({session})=>app.show(session)}),{admit:admitOwner,untraced:true});
- host.serve(controls,()=>({access:({session,op,nonce})=>{
-   return app.panel.access(session,op,nonce);
-  }}),{admit:admitOwner,untraced:true});
+ host.serve(desktop,()=>({open:async({session})=>{const active=app;if(session===pin.session)await pin.refresh(true);return active.show(session)}}),{admit:admitOwner,untraced:true});
+ host.serve(controls,()=>({access:({session,op,nonce},ctx)=>app.access(session,op,nonce,ctx.abortSignal)}),{admit:admitOwner,untraced:true});
  host.serve(space,(_params,_principal,{session})=>({
-  status:()=>fence.status(session,app.agent.status(session)),
-  screen:async()=>{const {state,data}=await app.agent.run(session,{kind:'screen'});return {state,data}},
-  act:async args=>{const {state,exitCode,stdout,stderr}=await app.agent.run(session,{kind:'act',...args});return {state,exitCode,stdout,stderr}},
+  status:async()=>{if(session===pin.session)await pin.refresh();return fence.status(session,app.agent.status(session))},
+  screen:async(_,ctx)=>{const {state,data}=await app.run(session,{kind:'screen'},ctx.abortSignal);return {state,data}},
+  browser:async({url},ctx)=>{
+   const {state,exitCode,stdout,stderr}=await app.run(session,{kind:'browser',url},ctx.abortSignal);
+   return {state,exitCode,stdout,stderr};
+  },
+  act:async(args,ctx)=>{const {state,exitCode,stdout,stderr}=await app.run(session,{kind:'act',...args},ctx.abortSignal);return {state,exitCode,stdout,stderr}},
  }),{admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
 });

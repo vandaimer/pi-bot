@@ -57,7 +57,7 @@ export function attach(el:HTMLElement,img:HTMLImageElement,call:(body:string)=>P
   try{
    while(sending&&valid())await new Promise(r=>setTimeout(r,5));
    while(before.length&&valid())if(!await call(JSON.stringify(before.splice(0,64))))return stop();
-   if(!valid()||!await call('reset')||!valid())return;
+   if(!valid()||!await call('barrier')||!valid())return;
    if(kind==='paste'){
     const result=await remote('write',text);
     if(!valid())return;
@@ -68,7 +68,8 @@ export function attach(el:HTMLElement,img:HTMLImageElement,call:(body:string)=>P
     if(valid())notice('Text sent to the VM');
    }else{
     const value=await remote(shift?'copyTerminal':'copy','');
-    if(!valid()||!value)return;
+    if(!valid())return;
+    if(!value){notice('No new clipboard text detected. Get text from Space reads the current clipboard.','receive');return}
     if(!plainText(value))throw Error();
     await navigator.clipboard.writeText(value);
     if(valid())notice('Copied');

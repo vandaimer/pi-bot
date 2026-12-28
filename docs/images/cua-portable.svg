@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="490" viewBox="0 0 1440 490" font-family="Noto Sans, sans-serif" fill="#132943">
+<title>PiBot on Linux and macOS: one Cua CLI, one authorized local VM</title>
+<desc>PiBot checks consent and the VM identity. It uses Cua sandbox commands and a private MCP subprocess. Cua chooses the runtime for the local Ubuntu VM.</desc>
+<rect width="1440" height="490" rx="24" fill="#f2f7fa"/>
+<text x="52" y="71" font-size="41" font-weight="bold">One Cua CLI on Linux and macOS</text>
+<g stroke="#cfdee9" stroke-width="2" fill="white">
+<rect x="52" y="112" width="370" height="264" rx="20"/>
+<rect x="502" y="112" width="436" height="264" rx="20" stroke="#007565" fill="#e3faf3"/>
+<rect x="1018" y="112" width="370" height="264" rx="20"/>
+</g>
+<g fill="none" stroke="#007565" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<path d="M438 244h48l-12-12m12 12-12 12m480-12h48l-12-12m12 12-12 12"/>
+<path d="M82 149l18-7 18 7v14q0 15-18 25-18-10-18-25zM92 163l6 6 11-13"/>
+<rect x="534" y="144" width="50" height="40" rx="5"/><path d="M545 155l8 8-8 8m16 0h11"/>
+<rect x="1050" y="143" width="54" height="35" rx="5"/><path d="M1077 178v10m-13 0h26"/>
+</g>
+<g font-size="30" font-weight="bold"><text x="136" y="175">PiBot</text><text x="602" y="175" fill="#006456">Cua CLI</text><text x="1122" y="175">Ubuntu VM</text></g>
+<g font-size="25">
+<text x="82" y="236">One linked session</text><text x="82" y="282">Consent + identity</text><text x="82" y="328">Manual takeover</text>
+<text x="534" y="236" font-family="monospace" font-weight="bold">cua sb</text><text x="534" y="270">Inventory, exec, previews</text>
+<text x="534" y="312" font-family="monospace" font-weight="bold">cua mcp</text><text x="534" y="346">Private desktop controls</text>
+<text x="1050" y="236">Local target only</text><text x="1050" y="282">Browser + desktop</text><text x="1050" y="328">Guest apps and files</text>
+</g>
+<text x="52" y="445" font-size="26" fill="#405971">Cua chooses the runtime. PiBot no longer inspects QEMU processes or loads a native Node SDK.</text>
+</svg>

@@ -17,7 +17,7 @@ async function fixture(t:TestContext){
  t.after(()=>{child.emit('close')});
  let valid=true;
  const panel=handover(gate('a',()=>valid,async()=>empty('finished')),()=>stream(()=>child as any));
- const frame=panel.frame('a');child.stdout.write('/9j/AAAA\n');await frame;
+ const frame=panel.frame('a');child.stdout.write('iVBORw0KGgoAAAAA\n');await frame;
  assert.equal(await panel.clipboard('a','','read',''),'');
  panel.access('a','stop','');const key=panel.input('a','','claim');assert.ok(key);
  assert.equal(drain(child.stdin),'f\n');
@@ -31,8 +31,8 @@ test('one explicit transfer in either direction, without interpreting text as in
  const read=panel.clipboard('a',key,'read','');
  assert.equal(await panel.clipboard('a',key,'read',''),'');
  const frame=panel.frame('a');assert.equal(drain(child.stdin),'r2:\nf\n');
- child.stdout.write('r2:'+encoded.slice(0,8));child.stdout.write(encoded.slice(8)+'\n/9j/AAAA\n');
- assert.equal(await frame,'/9j/AAAA');assert.equal(await read,sample);
+ child.stdout.write('r2:'+encoded.slice(0,8));child.stdout.write(encoded.slice(8)+'\niVBORw0KGgoAAAAA\n');
+ assert.equal(await frame,'iVBORw0KGgoAAAAA');assert.equal(await read,sample);
 });
 test('no clipboard without session, lease and bounded plain text',async t=>{
  const {panel,key,child}=await fixture(t);
@@ -47,9 +47,10 @@ test('no clipboard without session, lease and bounded plain text',async t=>{
 test('return, reacquisition and pin loss invalidate pending and late responses',async t=>{
  const {panel,key,child,unpin}=await fixture(t);
  const read=panel.clipboard('a',key,'read','');
- panel.access('a','enable',panel.access('a','read','').nonce);
+ const handback=panel.access('a','enable',panel.access('a','read','').nonce);
  assert.equal(await read,'');assert.equal(await panel.clipboard('a',key,'read',''),'');
- assert.equal(drain(child.stdin),'r1:\n[]\nclear\n');
+ assert.equal(drain(child.stdin),'r1:\n[]\nclear\ndrain\n');
+ child.stdout.write('drained\n');assert.equal((await handback).state,'enabled');
  panel.access('a','stop','');const other=panel.input('a','','claim');
  const next=panel.clipboard('a',other,'read','');child.stdout.write('r1:'+encoded+'\nr2:eA==\n');
  assert.equal(await next,'x');
@@ -91,4 +92,15 @@ test('native paste wins, swallowed shortcut falls back once, blur cancels delaye
  paste.key(false);t.mock.timers.tick(130);paste.cancel();await Promise.resolve();
  paste.key(false);focus=false;t.mock.timers.tick(130);await Promise.resolve();
  assert.equal(reads,2);assert.equal(sent.length,2);paste.cancel();
+});
+
+test('a clipboard timeout cancels queued helper work and invalidates the previous lease',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const {panel,key,child}=await fixture(t);
+ const copy=panel.clipboard('a',key,'copy','');
+ assert.equal(drain(child.stdin),'c1:\n');t.mock.timers.tick(2500);
+ assert.equal(await copy,'');assert.equal(drain(child.stdin),'[]\nclear\n');
+ assert.equal(panel.input('a',key,'ping'),'');
+ const next=panel.input('a','','claim');assert.ok(next&&next!==key);
+ child.stdout.write('c1:eA==\n');assert.equal(panel.input('a',next,'ping'),next);
 });
