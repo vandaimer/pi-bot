@@ -8,6 +8,10 @@ import {fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {controls,connect} from '../desktop.mjs';
+import {stream} from '../stream.ts';
+import {handover} from '../handover.ts';
+import {gate,empty} from '../gate.ts';
+import {setTimeout as delay} from 'node:timers/promises';
 import {candidate} from '../inventory.ts';
 
 const ready={name:'demo',id:'local:demo',kind:'vm',location:'local',state:'running',status:'ready'};
@@ -36,7 +40,11 @@ test('CLI-only desktop: private MCP session, pinned ref, image, input, clipboard
    if(browser&&a.path!=='https://example.org/')process.exit(3);
    if(process.env.LOG_CALLS){
     require('node:fs').appendFileSync(process.env.LOG_CALLS,name+' ');
-    if(name==='computer_key_down')process.exit(5);
+    if(name==='computer_key_down'){
+     if(!process.env.STALL)return process.exit(5);
+     setInterval(()=>{if(require('node:fs').existsSync(process.env.STALL))process.exit(5)},5);
+     return;
+    }
    }
    if(name==='computer_mouse_down')clicked=true;
    if(name==='computer_clipboard_set'){if(!clicked)process.exit(4);clip=a.text}
@@ -50,6 +58,7 @@ test('CLI-only desktop: private MCP session, pinned ref, image, input, clipboard
  child.stdin.write('f\n');assert.equal((await output.next()).value,png);
  child.stdin.write('[[5,1,0,0],[4,1,65],[4,0,65],[5,0,0,0]]\nbarrier\nw1:SGVsbG8=\nr2:\n');
  assert.equal((await output.next()).value,'w1:ok');assert.equal((await output.next()).value,'r2:SGVsbG8=');
+ child.stdin.write('drain\n');assert.equal((await output.next()).value,'drained');
  child.stdin.end();assert.equal((await once(child,'close'))[0],0);
  for(const allow of [false,true,'revoked']){
   const log=join(home,String(allow));
@@ -59,9 +68,27 @@ test('CLI-only desktop: private MCP session, pinned ref, image, input, clipboard
   const reply=createInterface({input:lost.stdout})[Symbol.asyncIterator]();
   lost.stdin.write('f\n');assert.equal((await reply.next()).value,png);
   lost.stdin.write('[[4,1,65505]]\n');assert.equal((await reply.next()).value,'!input');
-  lost.stdin.end();await done;
+  lost.stdin.end();assert.equal((await done)[0],allow===true?0:1);
   assert.equal(readFileSync(log,'utf8'),'computer_screenshot computer_key_down '+(allow===true?'computer_key_up ':''));
  }
+ // The down request reached MCP, but its response is stuck at handback.
+ // Force the transport failure only after consent and lease checks below.
+ const log=join(home,'calls'),stall=join(home,'disconnect');
+ const g=gate('a',()=>true,async()=>empty('finished'));
+ const panel=handover(g,()=>stream(authorized=>{
+  const helperChild=spawn(process.execPath,[helper,ready.id,cli],{stdio:['pipe','pipe','pipe','ipc'],env:{LOG_CALLS:log,STALL:stall}});
+  t.after(()=>helperChild.kill());
+  helperChild.on('message',()=>helperChild.send(authorized()));
+  return helperChild;
+ }));
+ assert.equal(await panel.frame('a'),png);
+ const manual=panel.access('a','stop',''),token=panel.input('a','','claim');
+ assert.ok(panel.input('a',token,'[[4,1,65505],[4,1,97]]'));
+ while(!readFileSync(log,'utf8').includes('computer_key_down'))await delay(5);
+ const handback=panel.access('a','enable',manual.nonce);
+ assert.equal(g.status('a').state,'stopped');assert.equal(panel.input('a',token,'ping'),'');
+ writeFileSync(stall,'');assert.equal((await handback).state,'enabled');
+ assert.equal(readFileSync(log,'utf8'),'computer_screenshot computer_key_down computer_key_up ');
  const launch=spawn(process.execPath,[helper,ready.id,cli,'browser']);launch.stdin.end('https://example.org/');
  assert.equal((await once(launch,'close'))[0],0);
  await assert.rejects(connect(cli,'host'));await assert.rejects(connect(cli,'direct:demo'));

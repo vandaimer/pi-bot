@@ -23,7 +23,7 @@ export function runtime(pin:{session:string,match:()=>boolean,refresh?:(force:bo
   const same=agent.interval();
   if(session===pin.session)await pin.refresh?.(true);
   if(disposed||signal?.aborted||!same())return empty('revoked');
-  return agent.run(session,job);
+  return agent.run(session,job,signal);
  }
  async function forward(session:string,op:Operation,signal?:AbortSignal){
   const same=agent.interval();
@@ -33,10 +33,10 @@ export function runtime(pin:{session:string,match:()=>boolean,refresh?:(force:bo
  }
  // A hidden panel stops polling. On resume, join the same readiness probe
  // as the first frame instead of treating an expired cache as a failed VM.
- // Never make takeover wait on Cua or defer a handback across an await.
- async function access(session:string,op:string,nonce:string){
+ // Takeover is immediate; handback must confirm input cleanup first.
+ async function access(session:string,op:string,nonce:string,signal?:AbortSignal){
   if(op==='read'&&session===pin.session)await pin.refresh?.(false);
-  return panel.access(session,op,nonce);
+  return panel.access(session,op,nonce,signal,()=>pin.refresh?.(false));
  }
  function dispose(){
   disposed=true;

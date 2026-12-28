@@ -13,7 +13,9 @@ test('frame pull, manual lease and return respect the session and gate',async()=
  assert.equal(panel.input('b','','claim'),'');assert.equal(panel.input('a','','claim'),'');
  panel.access('a','stop','');const k=panel.input('a','','claim');assert.ok(k);
  assert.equal(panel.input('a',k,'[[5,1,1,1]]'),k);
- panel.access('a','enable',g.access('a','read','').nonce);assert.equal(panel.input('a',k,'ping'),'');
+ const handback=panel.access('a','enable',g.access('a','read','').nonce);assert.equal(panel.input('a',k,'ping'),'');
+ assert.equal(panel.input('a','','claim'),'');assert.equal((await g.run('a',{kind:'screen'})).state,'stopped');
+ child.stdout.write('drained\n');assert.equal((await handback).state,'enabled');
  panel.access('a','stop','');assert.equal(panel.input('a',k,'ping'),'');assert.ok(panel.input('a','','claim'));
  child.emit('close');
 });
@@ -58,14 +60,30 @@ test('brief readiness loss invalidates a delayed frame even if Cua recovers',asy
  valid=true;late.resolve('stale');assert.equal(await frame,'');
 });
 
-test('handback invalidates cleanup permission and a replacement feed waits for helper exit',async()=>{
+test('a later stop wins over handback and a replacement feed waits for helper exit',async()=>{
  const panelChild=()=>Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill(){}});
  const first=panelChild(),second=panelChild();let starts=0,owns=()=>false;
  const panel=handover(gate('a',()=>true,async()=>empty('finished')),()=>stream(check=>{owns=check;return (++starts===1?first:second) as any}));
  const frame=panel.frame('a');first.stdout.write('iVBORw0KGgoAAAAA\n');await frame;
  const stopped=panel.access('a','stop','');assert.ok(panel.input('a','','claim'));
  first.stdout.write('!input\n');assert.ok(owns());
- panel.access('a','enable',stopped.nonce);panel.access('a','stop','');assert.ok(!owns());
- const next=panel.frame('a');assert.equal(starts,1);first.emit('close');await Promise.resolve();
+ const result=panel.access('a','enable',stopped.nonce);panel.access('a','stop','');assert.ok(owns());
+ const next=panel.frame('a');assert.equal(starts,1);first.emit('close',0);assert.equal((await result).state,'stopped');assert.ok(!owns());
  assert.equal(starts,2);second.stdout.write('iVBORw0KGgoAAAAA\n');assert.ok(await next);second.emit('close');
+});
+
+for(const cause of ['cancel','helper failure','revoke'])test(`handback fails closed on ${cause}`,async()=>{
+ const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill(){}});
+ const agent=gate('a',()=>true,async()=>empty('finished'));
+ const caller=new AbortController();let allowed=()=>false;
+ const panel=handover(agent,()=>stream(check=>{allowed=check;return child as any}));
+ const frame=panel.frame('a');child.stdout.write('iVBORw0KGgoAAAAA\n');await frame;
+ const manual=panel.access('a','stop',''),token=panel.input('a','','claim');
+ assert.ok(panel.input('a',token,'[[4,1,65505]]'));
+ const handback=panel.access('a','enable',manual.nonce,caller.signal);
+ assert.ok(allowed());assert.equal(panel.input('a','','claim'),'');
+ if(cause==='cancel'){caller.abort();child.stdout.write('drained\n')}
+ if(cause==='revoke'){panel.revoke();assert.ok(!allowed())}
+ child.emit('close',cause==='helper failure'?1:0);
+ assert.equal((await handback).state,'stopped');assert.ok(!allowed());
 });

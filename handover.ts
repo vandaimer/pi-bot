@@ -5,7 +5,9 @@ export function handover(agent:ReturnType<typeof gate>,start=stream){
  // A side panel and the full app may observe at once; share the in-flight
  // frame, never a cached screenshot or a manual input lease.
  let pending:{feed:ReturnType<typeof stream>,frame:Promise<string>}|undefined;
+ let returning=false,cancelled=false;
  function revoke(){
+  cancelled=true;
   pending=undefined;
   const old=feed;feed=undefined;
   if(old){draining=old.ended;old.release();old.close()}
@@ -18,13 +20,33 @@ export function handover(agent:ReturnType<typeof gate>,start=stream){
  }
  function manual(s:string){
   const v=agent.status(s);observe(v);
-  return v.state==='stopped'&&v.activity==='idle'&&feed&&!feed.closed?feed:undefined;
+  return !returning&&v.state==='stopped'&&v.activity==='idle'&&feed&&!feed.closed?feed:undefined;
+ }
+ type View=ReturnType<typeof agent.access>;
+ function access(s:string,op:'read'|'stop',nonce:string):View;
+ function access(s:string,op:string,nonce:string,signal?:AbortSignal,refresh?:()=>Promise<void>|undefined):View|Promise<View>;
+ function access(s:string,op:string,nonce:string,signal?:AbortSignal,refresh?:()=>Promise<void>|undefined){
+  function apply(action:string){const v=agent.access(s,action,nonce);observe(v);return v}
+  if(op==='stop'&&returning&&agent.status(s).state==='stopped')cancelled=true;
+  if(op!=='enable')return apply(op);
+  const before=apply('read');
+  if(returning||signal?.aborted||before.state!=='stopped'||before.activity!=='idle'||nonce!==before.nonce)return before;
+  if(!feed&&!draining)return apply('enable');
+  // Consent stays manual while the helper drains. A stop, disconnect,
+  // invalidation or a different control interval must win over a late ACK.
+  const same=agent.interval(),current=feed,exit=draining;
+  returning=true;cancelled=false;
+  return (async()=>{
+   try{
+    if(!current){await exit;return apply('read')}
+    const clean=await current.handback();
+    if(clean&&!cancelled&&!signal?.aborted&&same())await refresh?.();
+    return apply(clean&&!cancelled&&!signal?.aborted&&same()?'enable':'read');
+   }finally{if(draining===exit)draining=undefined;returning=false}
+  })();
  }
  return {
-  revoke,
-  access(s:string,op:string,nonce:string){
-   const v=agent.access(s,op,nonce);observe(v);return v;
-  },
+  revoke,access,
   issue(s:string){return observe(agent.status(s))?feed?.issue||'helper':'access'},
   async frame(s:string,refresh?:()=>Promise<void>|undefined){
    if(!observe(agent.status(s)))return '';

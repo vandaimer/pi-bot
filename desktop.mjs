@@ -116,10 +116,11 @@ export function controls({call}){
  async function cleanup(reconnect){
   try{await reset();return}catch{}
   // No replay of input, clipboard, or pointer movement on a fresh connection.
-  const backup=await reconnect();if(!backup)return;
+  const backup=await reconnect();if(!backup)throw new DisplayError('input');
   try{
-   await Promise.allSettled([...Array.from(buttons,button=>backup.call('mouse_up',{...point,button})),
+   const results=await Promise.allSettled([...Array.from(buttons,button=>backup.call('mouse_up',{...point,button})),
     ...Array.from(keys,sym=>backup.call('key_up',{key:names.get(sym)??String.fromCodePoint(sym)}))]);
+   if(results.some(r=>r.status==='rejected'))throw new DisplayError('input');
   }finally{backup.close()}
  }
  async function input(rows,valid){
@@ -190,12 +191,13 @@ async function run(ref,cli,browser){
     void device.frame().then(output).catch(error=>fail(error instanceof DisplayError?error.message:'capture'));
     continue;
    }
-   if(line==='clear'||line==='[]')epoch++;
+   if(line==='clear'||line==='[]'||line==='drain')epoch++;
    if(++pending>64)throw Error();
    const current=epoch,valid=()=>current===epoch;
    queue=queue.then(async()=>{
     pending--;
     if(!valid())return;
+    if(line==='drain'){await device.reset();if(valid())output('drained');return}
     if(line==='clear'||line==='[]'||line==='barrier')return device.reset();
     if(line.startsWith('['))return device.input(JSON.parse(line),valid);
     const [tag,data]=line.split(':');

@@ -80,3 +80,16 @@ test('observation is not takeover; a transient failed verification discards resu
  assert.deepEqual(await task,empty('access-unverified'));assert.equal(calls,1);
  assert.equal((await app.access('bound','read','')).state,'enabled');
 });
+
+test('caller cancellation during the CLI probe prevents dispatch without revoking consent',async t=>{
+ const caller=new AbortController(),started=Promise.withResolvers<void>(),ready=Promise.withResolvers<void>();
+ let launches=0;
+ const app=runtime({session:'bound',match:()=>true},async(_,signal)=>{
+  started.resolve();await ready.promise;signal.throwIfAborted();
+  launches++;return empty('finished');
+ },undefined);t.after(app.dispose);
+ const result=app.run('bound',{kind:'act',command:'example'},caller.signal);
+ await started.promise;caller.abort();ready.resolve();
+ assert.equal((await result).state,'revoked');assert.equal(launches,0);
+ assert.equal((await app.run('bound',{kind:'act',command:'example'})).state,'finished');assert.equal(launches,1);
+});

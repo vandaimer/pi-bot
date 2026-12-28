@@ -47,9 +47,10 @@ test('no clipboard without session, lease and bounded plain text',async t=>{
 test('return, reacquisition and pin loss invalidate pending and late responses',async t=>{
  const {panel,key,child,unpin}=await fixture(t);
  const read=panel.clipboard('a',key,'read','');
- panel.access('a','enable',panel.access('a','read','').nonce);
+ const handback=panel.access('a','enable',panel.access('a','read','').nonce);
  assert.equal(await read,'');assert.equal(await panel.clipboard('a',key,'read',''),'');
- assert.equal(drain(child.stdin),'r1:\n[]\nclear\n');
+ assert.equal(drain(child.stdin),'r1:\n[]\nclear\ndrain\n');
+ child.stdout.write('drained\n');assert.equal((await handback).state,'enabled');
  panel.access('a','stop','');const other=panel.input('a','','claim');
  const next=panel.clipboard('a',other,'read','');child.stdout.write('r1:'+encoded+'\nr2:eA==\n');
  assert.equal(await next,'x');

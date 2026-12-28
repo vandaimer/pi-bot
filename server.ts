@@ -77,7 +77,7 @@ export default defineFacet(host=>{
  },input:async({session,key,body})=>app.panel.input(session,key,body),
   clipboard:({session,key,op,text})=>app.panel.clipboard(session,key,op,text)}),{admit:admitOwner,untraced:true});
  host.serve(desktop,()=>({open:async({session})=>{const active=app;if(session===pin.session)await pin.refresh(true);return active.show(session)}}),{admit:admitOwner,untraced:true});
- host.serve(controls,()=>({access:({session,op,nonce})=>app.access(session,op,nonce)}),{admit:admitOwner,untraced:true});
+ host.serve(controls,()=>({access:({session,op,nonce},ctx)=>app.access(session,op,nonce,ctx.abortSignal)}),{admit:admitOwner,untraced:true});
  host.serve(space,(_params,_principal,{session})=>({
   status:async()=>{if(session===pin.session)await pin.refresh();return fence.status(session,app.agent.status(session))},
   screen:async(_,ctx)=>{const {state,data}=await app.run(session,{kind:'screen'},ctx.abortSignal);return {state,data}},
