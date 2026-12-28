@@ -1,4 +1,4 @@
-import './mock-runtime.ts';
+import {cli} from './mock-runtime.ts';
 import {test,type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -18,12 +18,12 @@ function fixture(t:TestContext){
  t.after(()=>rmSync(home,{recursive:true,force:true}));
  const config=paths(home),{root,stateDir}=config,cliPath=join(home,'.local/bin/cua');
  const metadata=join(stateDir,'demo.json'),pin=join(root,'space-pin.json'),consent=join(root,'space-consent.json');
- mkdirSync(join(home,'.cua/vmm/qemu/demo'),{recursive:true});
+ mkdirSync(join(home,'inventory/demo'),{recursive:true});
  mkdirSync(stateDir,{recursive:true});mkdirSync(dirname(cliPath),{recursive:true});
- writeFileSync(cliPath,'not a real CLI',{mode:0o700});
+ writeFileSync(cliPath,cli,{mode:0o700});
  writeFileSync(metadata,JSON.stringify(meta));
  function run(expected:number,...args:string[]){
-  const child=spawnSync(process.execPath,['--import',new URL('./mock-runtime.ts',import.meta.url).href,script,...args],{env:{HOME:home,PATH:dirname(cliPath)},encoding:'utf8'});
+  const child=spawnSync(process.execPath,[script,...args],{env:{HOME:home,PATH:dirname(cliPath)},encoding:'utf8'});
   const output=child.stdout+child.stderr;
   for(const secret of [session,ref,home,meta.create_id,meta.token])assert.ok(!output.includes(secret));
   assert.equal(child.status,expected,output);
@@ -76,27 +76,17 @@ test('lost consent and unsafe files fail closed; cleanup never follows links or 
 
 test('isolated fake CLI: close, takeover and binding removal shut real loopback sockets',t=>{
  const {home,cliPath,bind}=fixture(t);
- // This fixture never contacts Cua. Exercise the actual timeout wrapper and HTTP probe.
- writeFileSync(cliPath,`#!${process.execPath}
-const [guest_port,port]=process.argv.at(-1).split(':').map(Number);
-const host='127.0.0.1';
-if(process.argv.at(-2)!=='local:demo'||guest_port!==5173)process.exit(2);
-require('node:http').createServer((req,res)=>res.end('demo')).listen(port,host,()=>{
- console.log(JSON.stringify({name:'local:demo',guest_port,local_addr:host+':'+port}));
-});
-setTimeout(()=>process.exit(1),3500).unref();
-`);
  bind();
  const script=`
  import assert from 'node:assert/strict';
  import {unlinkSync,writeFileSync} from 'node:fs';
- const offline=process.env.HOME+'/.cua/vmm/qemu/demo/fixture';
+ const offline=process.env.HOME+'/inventory/demo/fixture';
  import {setTimeout as delay} from 'node:timers/promises';
  import {policy,execute} from './adapter.ts';
  import {runtime} from './runtime.ts';
  import {choice} from './choice.ts';
  import {checkHttp} from './forward.ts';
- const pin=policy(),s=pin.session;
+ const pin=policy(),s=pin.session;await pin.refresh();
  assert.equal(s,'${session}');
  const app=runtime(pin,execute,choice());
  const run=action=>app.ports.run(s,{action,port:5173});
@@ -110,7 +100,7 @@ setTimeout(()=>process.exit(1),3500).unref();
    assert.deepEqual((await app.ports.run(s,{action:'list'})).links,opened.links);
    if(cause==='close')assert.equal((await run('close')).state,'closed');
    if(cause==='takeover')assert.equal(app.panel.access(s,'stop','').state,'stopped');
-   if(cause==='offline')writeFileSync(offline,'inactive');
+   if(cause==='offline'){writeFileSync(offline,'inactive');await pin.refresh(true)}
    if(cause==='revoke')unlinkSync(process.env.HOME+'/.local/share/pibot/space-v1/space-pin.json');
    const alive=()=>checkHttp(port,new AbortController().signal);
    for(let i=0;i<80&&await alive();i++)await delay(25);
@@ -119,28 +109,26 @@ setTimeout(()=>process.exit(1),3500).unref();
     app.panel.access(s,'enable',app.panel.access(s,'read','').nonce);
     assert.ok(['closed','not_open'].includes((await run('close')).state));
    }
-   if(cause==='offline'){assert.equal((await run('open')).state,'unavailable');unlinkSync(offline)}
+   if(cause==='offline'){assert.equal((await run('open')).state,'unavailable');unlinkSync(offline);await pin.refresh(true)}
    if(cause==='revoke')assert.equal((await run('open')).state,'unavailable');
   }
  }finally{app.dispose()}`;
- const result=spawnSync(process.execPath,['--import',new URL('./mock-runtime.ts',import.meta.url).href,'--input-type=module','-e',script],{
+ const result=spawnSync(process.execPath,['--input-type=module','-e',script],{
   cwd:new URL('../',import.meta.url),env:{HOME:home},encoding:'utf8',timeout:4400});
  assert.equal(result.status,0,result.stderr);
 });
 
-test('doctor checks offline prerequisites without executing tools, creating state or leaking metadata',t=>{
+test('doctor checks prerequisites through Cua without running guest commands, creating state or leaking metadata',t=>{
  const {home,root,cliPath,metadata,run}=fixture(t);
- const marker=join(home,'executed');
- writeFileSync(cliPath,'#!/bin/sh\n: > "$HOME/executed"\n');
  assert.match(run(1,'doctor'),/FAIL: Pi Roam/);
  symlinkSync(cliPath,join(dirname(cliPath),'pi-roam'));
  assert.match(run(0,'doctor'),/Space not checked/);
- assert.match(run(0,'doctor',ref),/metadata reports running/);
+ assert.match(run(0,'doctor',ref),/VM ready in Cua/);
  run(2,'doctor','local:../demo');run(2,'doctor',ref,'--grant-agent');
  writeFileSync(metadata,JSON.stringify({...meta,status:'offline'}));
  assert.match(run(1,'doctor',ref),/FAIL: Local Linux/);
  chmodSync(cliPath,0o600);assert.match(run(1,'doctor'),/FAIL: Cua/);
- assert.ok(!existsSync(marker)&&!existsSync(root));
+ assert.ok(!existsSync(root));
 });
 test('doctor detects stale or partial state without changing consent',t=>{
  const {root,cliPath,metadata,run,bind,consent,pin}=fixture(t);
@@ -154,36 +142,36 @@ test('doctor detects stale or partial state without changing consent',t=>{
 });
 
 const {onboarding}=await import('../onboarding.ts');
-test('app requires real runtime folder, fresh candidate, explicit grant and one session; revocation checks generation',async t=>{
+test('app requires Cua readiness, fresh candidate, explicit grant and one session; revocation checks generation',async t=>{
  const {home,config,metadata,root,run}=fixture(t),wizard=onboarding(config);
- const dir=join(home,'.cua/vmm/qemu/demo');rmSync(dir,{recursive:true});
- assert.deepEqual(wizard.list(),{state:'waiting',spaces:[],unavailable:[{ref,reason:'runtime'}]});assert.match(run(1,'doctor',ref),/FAIL: Local QEMU/);
- mkdirSync(dir);const {ticket}=wizard.list().spaces[0];let made=0;
+ const dir=join(home,'inventory/demo');rmSync(dir,{recursive:true});
+ assert.deepEqual((await wizard.list()),{state:'waiting',spaces:[],unavailable:[{ref,reason:'unverified'}]});assert.match(run(1,'doctor',ref),/FAIL: Local Linux/);
+ mkdirSync(dir);const {ticket}=(await wizard.list()).spaces[0];let made=0;
  const create=async()=>{made++;return session};
  assert.equal(await wizard.connect(ref,ticket,false,create),'');assert.equal(made,0);
  writeFileSync(metadata,JSON.stringify({...meta,create_id:'new'}));
  assert.equal(await wizard.connect(ref,ticket,true,create),'');assert.equal(made,0);
  writeFileSync(metadata,JSON.stringify(meta));
- const {ticket:fresh}=wizard.list().spaces[0];
+ const {ticket:fresh}=(await wizard.list()).spaces[0];
  const result=wizard.connect(ref,fresh,true,create);
  assert.equal(await wizard.connect(ref,fresh,true,create),'');assert.equal(await result,session);
- assert.equal(made,1);assert.equal(wizard.list().state,'existing');
+ assert.equal(made,1);assert.equal((await wizard.list()).state,'existing');
  const pin=readBinding(config);assert.equal(pin.match(),true);
  assert.equal(wizard.revoke(session,'old'),false);assert.equal(pin.match(),true);
  assert.equal(wizard.revoke(session,pin.generation),true);assert.equal(pin.match(),false);
- assert.equal(wizard.list().state,'choose');writeFileSync(join(root,'..','space-pin.json'),'legacy');
- assert.equal(wizard.list().state,'existing');
+ assert.equal((await wizard.list()).state,'choose');writeFileSync(join(root,'..','space-pin.json'),'legacy');
+ assert.equal((await wizard.list()).state,'existing');
 });
 test('app revalidates the selected VM after creating the private session',async t=>{
  const {config,metadata,root}=fixture(t),wizard=onboarding(config);
- const {ticket}=wizard.list().spaces[0];
+ const {ticket}=(await wizard.list()).spaces[0];
  const grant=await wizard.connect(ref,ticket,true,async()=>{unlinkSync(metadata);return session});
  assert.equal(grant,'');assert.equal(existsSync(root),false);
 });
 
 test('terminal setup cannot bypass missing runtime or legacy binding checks',t=>{
  const {home,root,bind}=fixture(t);
- const dir=join(home,'.cua/vmm/qemu/demo');rmSync(dir,{recursive:true});
+ const dir=join(home,'inventory/demo');rmSync(dir,{recursive:true});
  bind(1);assert.ok(!existsSync(root));
  mkdirSync(dir);mkdirSync(dirname(root),{recursive:true});
  const legacy=join(dirname(root),'space-consent.json');writeFileSync(legacy,'legacy');
@@ -193,12 +181,12 @@ test('terminal setup cannot bypass missing runtime or legacy binding checks',t=>
 test('connection choices expire, cannot be replayed after revocation and never expose the VM fingerprint',async t=>{
  const {config}=fixture(t);let now=0,made=0;
  const wizard=onboarding(config,()=>now),create=async()=>{made++;return session};
- const first=wizard.list().spaces[0];assert.match(first.ticket,/^[a-f0-9-]{36}$/);
+ const first=(await wizard.list()).spaces[0];assert.match(first.ticket,/^[a-f0-9-]{36}$/);
  now+=300_000;assert.equal(await wizard.connect(ref,first.ticket,true,create),'');assert.equal(made,0);
- const second=wizard.list().spaces[0];assert.notEqual(first.ticket,second.ticket);
+ const second=(await wizard.list()).spaces[0];assert.notEqual(first.ticket,second.ticket);
  assert.equal(await wizard.connect(ref,second.ticket,true,create),session);
  assert.ok(wizard.revoke(session,readBinding(config).generation));
- assert.notEqual(wizard.list().spaces[0].ticket,second.ticket);
+ assert.notEqual((await wizard.list()).spaces[0].ticket,second.ticket);
  assert.equal(await wizard.connect(ref,second.ticket,true,create),'');assert.equal(made,1);
  assert.equal(readBinding(config).session,'');
 });
@@ -213,41 +201,42 @@ test('picker shows local VM issues alongside working Spaces without issuing tick
  write('new','creating');write('boot','starting');write('down','stopped');write('missing','running');write('other','unrecognized');
  write('remote','running',{host:'example.invalid'});write('container','starting',{runtime_type:'runc'});
  symlinkSync(metadata,join(config.stateDir,'link.json'));
- const list=wizard.list();assert.equal(list.state,'choose');assert.deepEqual(list.spaces.map(x=>x.ref),[ref]);
- assert.deepEqual(list.unavailable.map(x=>[x.ref,x.reason]),[['local:boot','starting'],['local:down','stopped'],['local:missing','runtime'],['local:new','creating'],['local:other','unknown']]);
+ const list=(await wizard.list());assert.equal(list.state,'choose');assert.deepEqual(list.spaces.map(x=>x.ref),[ref]);
+ assert.deepEqual(list.unavailable.map(x=>[x.ref,x.reason]),[['local:boot','starting'],['local:down','stopped'],['local:missing','unverified'],['local:new','creating'],['local:other','unverified']]);
  for(const row of list.unavailable){
   assert.deepEqual(Object.keys(row).sort(),['reason','ref']);
   assert.equal(await wizard.connect(row.ref,list.spaces[0].ticket,true,async()=>assert.fail()),'');
  }
  assert.equal(existsSync(root),false);assert.ok(!JSON.stringify(list).includes(meta.token));
- mkdirSync(join(config.stateDir,'..','vmm/qemu/new'));write('new','running');
- assert.ok(wizard.list().spaces.some(x=>x.ref==='local:new'));
+ mkdirSync(join(config.stateDir,'..','../inventory/new'));write('new','running');
+ assert.ok((await wizard.list()).spaces.some(x=>x.ref==='local:new'));
 });
 test('a Space that stops after listing loses its offer and cannot be selected until refreshed',async t=>{
- const {config,metadata}=fixture(t),wizard=onboarding(config),old=wizard.list().spaces[0];
- writeFileSync(metadata,JSON.stringify({...meta,status:'stopped'}));assert.equal(wizard.list().spaces.length,0);
+ const {config,metadata}=fixture(t),wizard=onboarding(config),old=(await wizard.list()).spaces[0];
+ writeFileSync(metadata,JSON.stringify({...meta,status:'stopped'}));assert.equal((await wizard.list()).spaces.length,0);
  writeFileSync(metadata,JSON.stringify(meta));assert.equal(await wizard.connect(ref,old.ticket,true,async()=>assert.fail()),'');
- assert.notEqual(wizard.list().spaces[0].ticket,old.ticket);
+ assert.notEqual((await wizard.list()).spaces[0].ticket,old.ticket);
 });
 
-test('stale running metadata cannot authorize or retain access to a missing VM process',async t=>{
+test('stale running metadata cannot authorize or retain access to a missing Cua VM',async t=>{
  const {config,root,bind,run,cliPath}=fixture(t),wizard=onboarding(config);
- const file=join(config.stateDir,'..','vmm/qemu/demo/fixture');
+ const file=join(config.stateDir,'..','../inventory/demo/fixture');
  symlinkSync(cliPath,join(dirname(cliPath),'pi-roam'));
- const offer=wizard.list().spaces[0];
+ const offer=(await wizard.list()).spaces[0];
  writeFileSync(file,'inactive');
  assert.equal(await wizard.connect(ref,offer.ticket,true,async()=>assert.fail()),'');
  for(const reason of ['inactive','unverified']){
   writeFileSync(file,reason);
-  assert.deepEqual(wizard.list(),{state:'waiting',spaces:[],unavailable:[{ref,reason}]});
-  bind(1);assert.match(run(1,'doctor',ref),/FAIL: Local QEMU/);
+  assert.deepEqual((await wizard.list()),{state:'waiting',spaces:[],unavailable:[{ref,reason:reason==='inactive'?'stopped':reason}]});
+  bind(1);assert.match(run(1,'doctor',ref),/FAIL: Local Linux/);
  }
  unlinkSync(file);
- const fresh=wizard.list().spaces[0];
+ const fresh=(await wizard.list()).spaces[0];
  assert.equal(await wizard.connect(ref,fresh.ticket,true,async()=>{writeFileSync(file,'inactive');return session}),'');
  assert.ok(!existsSync(root));unlinkSync(file);bind();
  const loaded=readBinding(config),saved=choice(root);saved.save(false);
- writeFileSync(file,'inactive');assert.equal(loaded.match(),false);assert.equal(loaded.status(),'inactive');
+ const {checkSpace}=await import('../inventory.ts');
+ writeFileSync(file,'inactive');assert.equal(await checkSpace(config,ref),'inactive');
  assert.equal(readBinding(config).generation,loaded.generation);assert.equal(saved.read(),false);
  unlinkSync(file);assert.equal(loaded.match(),true);assert.equal(saved.read(),false);
  writeFileSync(file,'unverified');assert.ok(wizard.revoke(session,loaded.generation));
@@ -256,31 +245,45 @@ test('stale running metadata cannot authorize or retain access to a missing VM p
 test('one picker detects a new cua CLI and a newly created Space without restarting',async t=>{
  const {config,metadata,cliPath,root}=fixture(t),wizard=onboarding(config);
  unlinkSync(cliPath);unlinkSync(metadata);rmSync(config.stateDir,{recursive:true});
- assert.equal(wizard.list().state,'cliMissing');
- const marker=join(dirname(cliPath),'executed');writeFileSync(cliPath,`#!/bin/sh\ntouch ${marker}`,{mode:0o700});
- assert.equal(wizard.list().state,'empty');mkdirSync(config.stateDir);
- writeFileSync(metadata,JSON.stringify({...meta,runtime_type:'runc'}));assert.equal(wizard.list().state,'incompatible');
- writeFileSync(metadata,JSON.stringify(meta));const {ticket}=wizard.list().spaces[0];
- assert.equal(config.cliPath,cliPath);assert.ok(!existsSync(marker));unlinkSync(cliPath);
+ assert.equal((await wizard.list()).state,'cliMissing');
+ writeFileSync(cliPath,cli,{mode:0o700});
+ assert.equal((await wizard.list()).state,'empty');mkdirSync(config.stateDir);
+ writeFileSync(metadata,JSON.stringify({...meta,runtime_type:'runc'}));assert.equal((await wizard.list()).state,'incompatible');
+ writeFileSync(metadata,JSON.stringify(meta));const {ticket}=(await wizard.list()).spaces[0];
+ assert.equal(config.cliPath,cliPath);unlinkSync(cliPath);
  assert.equal(await wizard.connect(ref,ticket,true,async()=>assert.fail()),'');assert.ok(!existsSync(root));
 });
 test('CLI discovery supports cua on the server PATH and the legacy binary, ignoring insecure paths',async t=>{
  const {home,cliPath}=fixture(t);unlinkSync(cliPath);
  const bin=join(home,'tools');mkdirSync(bin);const current=join(bin,'cua');
  writeFileSync(current,'fixture',{mode:0o700});const legacy=join(dirname(cliPath),'cua-spaces');
- writeFileSync(legacy,'fixture',{mode:0o700});
+ writeFileSync(legacy,cli,{mode:0o700});
  assert.equal(paths(home,'tools:.').cliPath,legacy);assert.equal(paths(home,bin).cliPath,current);
  chmodSync(bin,0o777);assert.equal(paths(home,bin).cliPath,legacy);chmodSync(bin,0o700);
  chmodSync(current,0o777);assert.equal(paths(home,bin).cliPath,legacy);
- assert.equal(onboarding(paths(home)).list().state,'choose');
+ assert.equal((await onboarding(paths(home)).list()).state,'choose');
 });
 
 test('a linked account can recover after installing a missing cua binary',t=>{
  const {home,bind,cliPath}=fixture(t);bind();unlinkSync(cliPath);
  const code=`import {policy} from './adapter.ts';import {writeFileSync} from 'node:fs';import assert from 'node:assert/strict';
  const loaded=policy();assert.equal(loaded.status(),'cliMissing');assert.equal(loaded.match(),false);
- writeFileSync(process.env.HOME+'/.local/bin/cua','fixture',{mode:0o700});
- assert.equal(loaded.status(),'ready');assert.equal(loaded.match(),true);`;
- const result=spawnSync(process.execPath,['--import',new URL('./mock-runtime.ts',import.meta.url).href,'--input-type=module','-e',code],{cwd:new URL('../',import.meta.url),env:{HOME:home,PATH:dirname(cliPath)},encoding:'utf8'});
+ writeFileSync(process.env.HOME+'/.local/bin/cua',${JSON.stringify(cli)},{mode:0o700});
+ await loaded.refresh();assert.equal(loaded.status(),'ready');assert.equal(loaded.match(),true);`;
+ const result=spawnSync(process.execPath,['--input-type=module','-e',code],{cwd:new URL('../',import.meta.url),env:{HOME:home,PATH:dirname(cliPath)},encoding:'utf8'});
  assert.equal(result.status,0,result.stderr);
+});
+
+test('inventory rejects duplicates, malformed output, failures and mismatched info without leaking CLI text',async t=>{
+ const {cliPath,config,root}=fixture(t),wizard=onboarding(config);
+ const row={name:'demo',id:ref,kind:'vm',location:'local',state:'running',status:'ready',runtime_type:'vz'};
+ function fake(output:string,code=0){
+  writeFileSync(cliPath,`#!${process.execPath}\nconsole.error('secret');console.log(${JSON.stringify(output)});process.exitCode=${code}`);
+ }
+ for(const [text,code] of [['secret',0],['{}',0],[JSON.stringify([row,row]),0],[JSON.stringify([row]),1]] as const){
+  fake(text,code);assert.deepEqual(await wizard.list(),{state:'setup',spaces:[],unavailable:[]});
+ }
+ fake(JSON.stringify([row]));const offer=(await wizard.list()).spaces[0];
+ fake(JSON.stringify({...row,id:'local:other',name:'other'}));
+ assert.equal(await wizard.connect(ref,offer.ticket,true,async()=>assert.fail()),'');assert.ok(!existsSync(root));
 });

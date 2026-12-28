@@ -1,20 +1,20 @@
 import {hostIssue} from './host.ts';
-import {qemuStatus} from './qemu.ts';
+import {candidate,query,checkSpace} from './inventory.ts';
 import {randomUUID} from 'node:crypto';
-import {accessSync,constants,lstatSync,mkdirSync,readdirSync,statSync,unlinkSync,writeFileSync} from 'node:fs';
+import {accessSync,constants,lstatSync,mkdirSync,statSync,unlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {metadata,fingerprint,identity,paths,privateRoot,readBinding,validRef,validSession} from './binding.ts';
+import {identity,paths,privateRoot,readBinding,validRef,validSession} from './binding.ts';
 
 // Keep CLI setup and owner UI on the same exclusive, consent-first commit path.
-export function grantAccess(session:string,ref:string,config=paths(),expected?:string){
- if(hostIssue())throw Error('Requires a Linux Pi server');
+export async function grantAccess(session:string,ref:string,config=paths(),expected?:string,active=()=>true){
+ if(hostIssue())throw Error('Unsupported consent store');
  const {root,cliPath,stateDir}=config;
  if(!validSession(session)||!validRef(ref)||!statSync(cliPath).isFile())throw Error('Invalid target');
  accessSync(cliPath,constants.X_OK);
  if(['space-pin.json','space-consent.json'].some(file=>exists(join(root,file))))throw Error('Binding already exists');
- if(qemuStatus(stateDir,ref)!=='ready'||['space-pin.json','space-consent.json'].some(file=>exists(join(root,'..',file))))throw Error('Missing VM runtime or existing legacy controller');
+ if(await checkSpace(config,ref)!=='ready'||['space-pin.json','space-consent.json'].some(file=>exists(join(root,'..',file))))throw Error('Missing VM runtime or existing legacy controller');
  const hash=identity(stateDir,ref);
- if(!hash||(expected!==undefined&&expected!==hash))throw Error('Space changed');
+ if(!active()||!hash||(expected!==undefined&&expected!==hash))throw Error('Space changed');
  const raw=JSON.stringify({session,ref,hash,generation:randomUUID()})+'\n';
  mkdirSync(root,{recursive:true,mode:0o700});privateRoot(root);
  const options={flag:'wx',mode:0o600};
@@ -26,7 +26,7 @@ function exists(file:string){
 }
 export function onboarding(config=paths(),now=Date.now){
  const {root,stateDir}=config;
- function discover(){
+ async function discover(){
   const spaces:{ref:string,hash:string}[]=[];
   const issue=hostIssue();if(issue)return {state:issue,spaces};
   try{
@@ -37,31 +37,27 @@ export function onboarding(config=paths(),now=Date.now){
   let records=false;
   const unavailable:{ref:string,reason:'creating'|'starting'|'stopped'|'runtime'|'inactive'|'unverified'|'unknown'}[]=[];
   try{
-   for(const name of readdirSync(stateDir).sort()){
-    if(!name.endsWith('.json'))continue;
-    records=true;
-    const ref='local:'+name.slice(0,-5);if(!validRef(ref))continue;
-    try{
-     const m=metadata(stateDir,ref);
-     if(m.name!==ref.slice(6)||m.runtime_type!=='qemu'||m.os_type!=='linux'||m.host!=='127.0.0.1')continue;
-     const hash=fingerprint(m,ref);
-     if(!hash){
-      const reason=m.status==='creating'?'creating':m.status==='starting'||m.status==='booting'?'starting':m.status==='stopped'||m.status==='offline'?'stopped':'unknown';
-      unavailable.push({ref,reason});continue;
-     }
-     const reason=qemuStatus(stateDir,ref);
-     if(reason!=='ready'){unavailable.push({ref,reason});continue}
-     spaces.push({ref,hash});
-    }catch{/* skip unreadable, invalid or linked metadata */}
+   const rows=await query(config);
+   if(!Array.isArray(rows))throw Error();
+   records=rows.length>0;
+   const seen=new Set<string>();
+   for(const row of rows){
+    const vm=candidate(row);if(!vm)continue;
+    const {ref,reason}=vm;
+    if(seen.has(ref))throw Error('Ambiguous Space');seen.add(ref);
+    if(reason!=='ready'){unavailable.push({ref,reason});continue}
+    let hash='';try{hash=identity(stateDir,ref)}catch{}
+    if(!hash){unavailable.push({ref,reason:'unknown'});continue}
+    spaces.push({ref,hash});
    }
-  }catch(e){return {state:(e as NodeJS.ErrnoException).code==='ENOENT'?'empty':'setup',spaces}}
+  }catch{return {state:'setup',spaces:[]}}
   return {state:spaces.length?'choose':unavailable.length?'waiting':records?'incompatible':'empty',spaces,unavailable};
  }
  // A choice is valid only for this process and this exact VM. Authorization
  // consumes the entire set, including choices displayed by another open tab.
  const offers=new Map<string,{hash:string,ticket:string,expires:number}>();
- function list(){
-  const {state,spaces,unavailable}=discover();
+ async function list(){
+  const {state,spaces,unavailable}=await discover();
   const available=new Set(spaces.map(x=>x.ref));
   for(const key of offers.keys())if(!available.has(key))offers.delete(key);
   return {state,unavailable:unavailable??[],spaces:spaces.map(({ref,hash})=>{
@@ -73,17 +69,17 @@ export function onboarding(config=paths(),now=Date.now){
   })};
  }
  let pending=false;
- async function connect(ref:string,ticket:string,consent:boolean,create:()=>Promise<string>){
+ async function connect(ref:string,ticket:string,consent:boolean,create:()=>Promise<string>,active=()=>true){
   const offer=offers.get(ref);
   if(pending||!consent||!offer||offer.ticket!==ticket)return '';
   offers.clear();
-  const ready=()=>offer.expires>now()&&discover().spaces.some(x=>x.ref===ref&&x.hash===offer.hash);
-  if(!ready())return '';
   pending=true;
+  const valid=()=>active()&&offer.expires>now();
   try{
+   if(!valid()||await checkSpace(config,ref)!=='ready'||!valid()||identity(stateDir,ref)!==offer.hash)return '';
    const session=await create();
-   if(!ready())return '';
-   grantAccess(session,ref,config,offer.hash);return session;
+   if(!valid())return '';
+   await grantAccess(session,ref,config,offer.hash,valid);return session;
   }catch{return ''}finally{offers.clear();pending=false}
  }
  function revoke(session:string,generation:string){

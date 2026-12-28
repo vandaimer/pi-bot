@@ -1,3 +1,5 @@
+import {checkSpace} from './inventory.ts';
+import {cuaEnv} from './cua-cli.ts';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
@@ -6,31 +8,47 @@ import {paths,readBinding,validRef} from './binding.ts';
 import {empty,type Job,type Reply} from './gate.ts';
 const home=homedir();
 const config=paths(home);
-const {root,stateDir}=config;
+const {root}=config;
 // Resolve on a new binding, not on module import alone. Do not silently
 // switch executables mid-session when PATH contents change.
 export let cliPath='';
-export {stateDir};
+
 export let spaceRef='';
 let current:ReturnType<typeof readBinding>|undefined;
 // Load once per server start. Never retarget an existing gate or in-flight operation.
-export function policy(){
+let desktopPath='';
+export function policy(helper=''){
+ desktopPath=helper;
  const pin=current=readBinding();
  cliPath=config.cliPath;
  spaceRef=pin.ref;
- function status(){
-  if(current!==pin)return 'unavailable';
-  const state=pin.status();
-  if(state!=='ready')return state;
-  if(!cliPath)cliPath=config.cliPath;
-  return cliPath?'ready':'cliMissing';
+ // Never spawn per mouse event. Refresh on demand and coalesce concurrent
+ // readers. Expired checks fail closed even if a subsequent CLI call hangs.
+ let last=-Infinity,state='unverified',pending:Promise<void>|undefined;
+ function refresh(force=false){
+  if(current!==pin||!pin.match())return;
+  if(pending)return pending;
+  if(!force&&performance.now()-last<850)return;
+  const path=config.cliPath;
+  if(!path||cliPath&&path!==cliPath){state='cliMissing';return}
+  cliPath=path;
+  pending=checkSpace({...config,cliPath:path},pin.ref).then(result=>{
+   state=result;last=performance.now();
+  }).finally(()=>{pending=undefined});
+  return pending;
  }
- return {session:pin.session,generation:pin.generation,status,match:()=>status()==='ready'};
+ function status(){
+  if(current!==pin||!pin.match())return 'unavailable';
+  void refresh();
+  if(!cliPath||state==='cliMissing')return 'cliMissing';
+  return performance.now()-last<2500?state:'unverified';
+ }
+ return {session:pin.session,generation:pin.generation,refresh,status,match:()=>status()==='ready'};
 }
 // All CLI options are trusted constants. Guest scripts travel over stdin only.
 export function plan(job:Job,output='',ref=spaceRef){
  if(!validRef(ref))throw Error('Unbound Space');
- const args=['--embedded','--state-dir',stateDir,'sb'];
+ const args=['sb'];
  if(job.kind==='screen')return {args:[...args,'screenshot',ref,'-o',output],input:'',ms:15000};
  const seconds=job.seconds??30;
  if(!Number.isInteger(seconds)||seconds<1||seconds>120||!job.command.trim()||job.command.length>32768||job.command.includes('\0'))throw Error('Invalid request');
@@ -40,7 +58,7 @@ function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
  return new Promise((resolve)=>{
   signal.throwIfAborted();
   if(!current?.match()){resolve(empty('unavailable'));return}
-  const child=spawn(cliPath,spec.args,{cwd:home,shell:false,env:{HOME:home,PATH:'/usr/bin:/bin:'+join(home,'.local/bin'),LANG:'C.UTF-8',DO_NOT_TRACK:'1',XDG_RUNTIME_DIR:'/run/user/'+process.getuid!()}});
+  const child=spawn(cliPath,spec.args,{cwd:home,shell:false,env:cuaEnv(home)});
   const out:Buffer[]=[],err:Buffer[]=[];let total=0,reason='',force:ReturnType<typeof setTimeout>|undefined;
   const cancel=(why:string)=>{if(reason)return;reason=why;child.kill('SIGTERM');force=setTimeout(()=>child.kill('SIGKILL'),1500)};
   const abort=()=>cancel('revoked');signal.addEventListener('abort',abort,{once:true});
@@ -73,7 +91,8 @@ export async function execute(job:Job,signal:AbortSignal){
   return {...empty('finished'),data:png.toString('base64')};
  }finally{await rm(dir,{recursive:true,force:true})}
 }
-export function streamProcess(script:string){
- if(!current?.match())throw Error('Unavailable Space');
- return spawn(cliPath,['--embedded','--state-dir',stateDir,'sb','exec','-i',spaceRef,'--','/usr/bin/python3','-I','-u','-c',script],{cwd:home,shell:false,env:{HOME:home,PATH:'/usr/bin:/bin:'+join(home,'.local/bin'),LANG:'C.UTF-8',DO_NOT_TRACK:'1',XDG_RUNTIME_DIR:'/run/user/'+process.getuid!()}});
+export function streamProcess(){
+ if(!current?.match()||!desktopPath||!validRef(spaceRef))throw Error('Unavailable Space');
+ return spawn(process.execPath,[desktopPath,spaceRef],
+  {cwd:home,shell:false,env:cuaEnv(home)});
 }

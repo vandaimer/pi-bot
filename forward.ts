@@ -2,10 +2,10 @@ import {randomInt} from 'node:crypto';
 import {request} from 'node:http';
 import {spawn} from 'node:child_process';
 import {homedir} from 'node:os';
-import {join} from 'node:path';
+import {cuaEnv} from './cua-cli.ts';
 import {setTimeout as delay} from 'node:timers/promises';
 import {validRef} from './binding.ts';
-import {cliPath,spaceRef,stateDir} from './adapter.ts';
+import {cliPath,spaceRef} from './adapter.ts';
 
 import {allowed} from './preview-ports.ts';
 export {allowed};
@@ -18,9 +18,7 @@ export type Handle={ready:Promise<boolean>,stop:()=>void,ended:Promise<void>};
 export function forwardPlan(guest:number,local:number,ref=spaceRef){
  if(!validRef(ref))throw Error('No local Space');
  if(!allowed(guest)||!Number.isInteger(local)||local<49152||local>65535)throw Error('Invalid preview port');
- // A separate deadline also bounds lifetime if Pi dies. No shell, daemon, user options or public URL.
- return [ '--kill-after=3s','--signal=INT','3600s',cliPath,
-  '--embedded','--state-dir',stateDir,'sb','port-forward','--json',ref,`${guest}:${local}` ];
+ return ['sb','port-forward','--json',ref,`${guest}:${local}` ];
 }
 export function confirmed(text:string,guest:number,local:number,ref=spaceRef){
  try{
@@ -30,11 +28,20 @@ export function confirmed(text:string,guest:number,local:number,ref=spaceRef){
 }
 export function launch(guest:number,local:number):Handle{
  const home=homedir();
- const child=spawn('/usr/bin/timeout',forwardPlan(guest,local),{cwd:home,shell:false,stdio:['ignore','pipe','ignore'],
-  env:{HOME:home,PATH:'/usr/bin:/bin:'+join(home,'.local/bin'),LANG:'C.UTF-8',DO_NOT_TRACK:'1',XDG_RUNTIME_DIR:'/run/user/'+process.getuid!()}});
+ // A separate Node watchdog survives a server crash and limits orphaned
+ // tunnels even on systems without GNU timeout. No shell or public URL.
+ const watchdog=`
+ const child=require('node:child_process').spawn(process.argv[1],process.argv.slice(2),{stdio:['ignore','inherit','ignore']});
+ let stopping=false;
+ function stop(){if(stopping)return;stopping=true;child.kill('SIGINT');setTimeout(()=>child.kill('SIGKILL'),3000).unref()}
+ process.on('SIGINT',stop);process.on('SIGTERM',stop);
+ process.stdin.on('end',stop);process.stdin.resume();setTimeout(stop,3600000).unref();
+ child.once('error',()=>process.exit(1));child.once('close',()=>process.exit());`;
+ const child=spawn(process.execPath,['--input-type=commonjs','-e',watchdog,cliPath,...forwardPlan(guest,local)],{cwd:home,shell:false,stdio:['pipe','pipe','ignore'],env:cuaEnv(home)});
+ child.stdin.on('error',()=>{});
  let done=false,stopping=false,buf='';
  const ready=Promise.withResolvers<boolean>(),ended=Promise.withResolvers<void>();
- function stop(){if(done||stopping)return;stopping=true;ready.resolve(false);child.kill('SIGINT')}
+ function stop(){if(done||stopping)return;stopping=true;ready.resolve(false);child.stdin.end()}
  const timer=setTimeout(()=>{ready.resolve(false);stop()},8000);
  child.stdout.setEncoding('utf8');child.stdout.on('data',data=>{
   if(stopping||done)return;

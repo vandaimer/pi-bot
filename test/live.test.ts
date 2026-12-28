@@ -5,16 +5,11 @@ import {gate,empty} from '../gate.ts';
 import {stream} from '../stream.ts';
 import {PassThrough} from 'node:stream';
 import {EventEmitter} from 'node:events';
-import {guest} from '../guest.ts';
-import {spawnSync} from 'node:child_process';
-test('guest script parses without running it',()=>{
- const p=spawnSync('/usr/bin/python3',['-I','-c','import ast,sys; ast.parse(sys.stdin.read())'],{input:guest});assert.equal(p.status,0);
-});
 test('frame pull, manual lease and return respect the session and gate',async()=>{
  const child=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),stderr:new PassThrough(),kill(){}});
  const g=gate('a',()=>true,async()=>empty('finished'));
  const panel=handover(g,()=>stream(()=>child as any));
- assert.equal(await panel.frame('b'),'');const p=panel.frame('a');child.stdout.write('/9j/AAAA\n');assert.equal(await p,'/9j/AAAA');
+ assert.equal(await panel.frame('b'),'');const p=panel.frame('a');child.stdout.write('iVBORw0KGgoAAAAA\n');assert.equal(await p,'iVBORw0KGgoAAAAA');
  assert.equal(panel.input('b','','claim'),'');assert.equal(panel.input('a','','claim'),'');
  panel.access('a','stop','');const k=panel.input('a','','claim');assert.ok(k);
  assert.equal(panel.input('a',k,'[[5,1,1,1]]'),k);

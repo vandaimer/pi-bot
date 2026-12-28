@@ -1,8 +1,7 @@
 import {streamProcess} from './adapter.ts';
-import {guest} from './guest.ts';
 import {control} from './control.ts';
 import {plainText} from './manual.ts';
-export function stream(start=()=>streamProcess(guest)){
+export function stream(start=streamProcess){
  const child=start();let closed=false,buf='',last=Date.now(),waiting:((value:string)=>void)|undefined;
  let seq=0,pending:{id:string,finish:(value:string)=>void}|undefined;
  const lease=control(rows=>send(JSON.stringify(rows)),()=>{
@@ -40,7 +39,7 @@ export function stream(start=()=>streamProcess(guest)){
    const line=buf.slice(0,end).replace(/\r$/,'');buf=buf.slice(end+1);
    const reply=line.length<=21900&&/^([rwct]\d{1,16}):([A-Za-z0-9+/]*={0,2})$/.exec(line);
    if(reply){if(pending?.id===reply[1])pending.finish(reply[2]);continue}
-   if(!waiting||line.length>3000000||!/^\/9j\/[A-Za-z0-9+/]+=*$/.test(line)){close();return}
+   if(!waiting||line.length>3000000||!/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(line)){close();return}
    waiting(line);waiting=undefined;
   }
   if(buf.length>3000000)close();

@@ -31,7 +31,7 @@ test('offline target blocks calls without granting manual control',async()=>{
  g.access('a','enable',g.access('a','read','').nonce);match=false;
  assert.equal((await g.run('a',task)).state,'unavailable');match=true;
  assert.equal(g.status('a').state,'enabled');
- const m={name:'demo',runtime_type:'qemu',os_type:'linux',host:'127.0.0.1',status:'running',create_id:'1',created_at:'start'};
+ const m={name:'demo',os_type:'linux',host:'127.0.0.1',create_id:'1',created_at:'start'};
  assert.ok(fingerprint(m));assert.notEqual(fingerprint(m),fingerprint({...m,create_id:'2'}));
  for(const field of Object.keys(m))assert.equal(fingerprint({...m,[field]:''}),'');
 });

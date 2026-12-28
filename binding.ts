@@ -1,6 +1,5 @@
 import {hostIssue} from './host.ts';
-import {findCua} from './cua-cli.ts';
-import {qemuStatus} from './qemu.ts';
+import {findCua,cuaHome} from './cua-cli.ts';
 import {createHash} from 'node:crypto';
 import {lstatSync,readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -9,12 +8,14 @@ import {join} from 'node:path';
 // Importing the adapter (including in offline tests) never reads a binding.
 export function paths(home=homedir(),search=home===homedir()?process.env.PATH??'':''){
  const root=join(home,'.local/share/pibot/space-v1');
- return {root,get cliPath(){return findCua(home,search)},stateDir:join(home,'.cua/sandboxes')};
+ return {home,root,get cliPath(){return findCua(home,search)},stateDir:join(cuaHome(home)??join(home,'.cua'),'sandboxes')};
 }
 export function validSession(s:string){return typeof s==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(s)}
 export function validRef(ref:string){return typeof ref==='string'&&/^local:[a-z][a-z0-9-]{0,62}$/.test(ref)}
+// Cua 0.35.6 exposes only a reusable name as id. Keep the existing creation
+// pin for Linux guests, never use these files to enumerate or infer liveness.
 export function fingerprint(m:Record<string,unknown>,ref:string){
- if(!validRef(ref)||m.name!==ref.slice(6)||m.runtime_type!=='qemu'||m.os_type!=='linux'||m.host!=='127.0.0.1'||m.status!=='running'||
+ if(!validRef(ref)||m.name!==ref.slice(6)||m.os_type!=='linux'||m.host!=='127.0.0.1'||
     typeof m.create_id!=='string'||!m.create_id.trim()||!(typeof m.created_at==='string'?m.created_at.trim():typeof m.created_at==='number'&&Number.isFinite(m.created_at)&&m.created_at>0))return '';
  return createHash('sha256').update(JSON.stringify([m.name,m.create_id,m.created_at])).digest('hex');
 }
@@ -47,7 +48,7 @@ export function readBinding({root,stateDir}=paths()){
    try{
     const consent=privateText(root,'space-consent.json');
     if((consent!==raw&&consent!=='manual:'+raw)||privateText(root,'space-pin.json')!==raw||identity(stateDir,ref)!==hash)return 'unavailable';
-    return qemuStatus(stateDir,ref);
+    return 'ready';
    }catch{return 'unavailable'}
   }
   return {session:session as string,ref:ref as string,generation:generation as string,status,match:()=>status()==='ready'};

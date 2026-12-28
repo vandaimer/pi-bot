@@ -1,7 +1,7 @@
 # PiBot Space
 
 > [!IMPORTANT]
-> **Linux host required.** Run the Pi Roam server and Cua on the **same Linux machine**. A local Space on macOS or Windows is not supported, even with an Ubuntu guest. You can use a Mac browser to access a Linux Pi Roam server. Refreshing the list, renaming the CLI or recreating a Space on macOS will not change this requirement.
+> **Development build.** Run Pi Roam and Cua under the same account. Linux is the test host; macOS is experimental, not yet validated on hardware. Windows needs a different private consent store. This change is not in the v0.2.1 release.
 
 ![PiBot Space illustration: a Pi Roam chat alongside a local Ubuntu desktop](docs/images/cover.png)
 
@@ -9,11 +9,11 @@
 
 [Public beta · v0.2.1](https://github.com/vandaimer/pi-bot/releases/tag/v0.2.1) · [Install](#install-from-github) · [Requirements](#requirements) · [Security](SECURITY.md) · [Report a bug](https://github.com/vandaimer/pi-bot/issues/new) · [MIT](LICENSE)
 
-PiBot links **one private Pi Roam session to one existing Cua Space** with your explicit, persistent permission. It does not create VMs, isolate their network traffic or require a public tunnel. This beta is for a single owner on Linux. Real-world recovery and tool isolation are still being evaluated.
+PiBot links **one private Pi Roam session to one existing Cua Space** with your explicit, persistent permission. It does not create VMs, isolate their network traffic or require a public tunnel. This beta is for a single owner. Real-world recovery and tool isolation are still being evaluated.
 
 ## Install from GitHub
 
-**Before you install:** use a dedicated Linux account and a disposable Space without secrets or shared personal folders. Read the [requirements](#requirements) and [security boundaries](SECURITY.md). PiBot is not a host sandbox.
+**Before you install:** use a dedicated OS account and a disposable Space without secrets or shared personal folders. Read the [requirements](#requirements) and [security boundaries](SECURITY.md). PiBot is not a host sandbox.
 
 1. In Pi Roam, open **Plugins → Add plugin**.
 2. Paste `https://github.com/vandaimer/pi-bot.git` into **Source** and select **Look up**.
@@ -41,31 +41,33 @@ Open the linked chat in **Coding** or the **PiBot** app to continue the same Pi 
 
 | Where | What you need |
 | --- | --- |
-| Pi server | Linux host with `/proc` (not macOS or Windows), Node.js 26.15.1 or later, Pi Roam 1.12 with a model provider, GNU `timeout` |
-| Cua | The [Cua CLI](https://github.com/trycua/cua#readme) (`cua`) and a running local Linux QEMU VM. Tested layout: Cua Spaces 0.35.6. |
-| Guest | Ubuntu 24.04 with X11, `/home/cua`, Bash, GNU `timeout`, Python 3, PyGObject, GDK/GTK 3, JPEG support and XTest |
+| Pi server | Linux or experimental macOS, Node.js 26.15.1 or later, Pi Roam 1.12 with a model provider |
+| Cua | [Cua CLI](https://github.com/trycua/cua#readme) and `@trycua/cua` SDK 0.35.6; one ready local VM. Cua chooses the runtime. |
+| Guest | Ubuntu 24.04 with cua-spacesd desktop, `/home/cua`, Bash and GNU `timeout` |
 
-Use a dedicated Linux account. The Pi server and Cua must see the same `~/.cua/sandboxes/NAME.json` **and** `~/.cua/vmm/qemu/NAME/`. A separate Pi data directory does not isolate your Linux account. Start with a disposable VM without credentials or personal folders. Never attach two controllers to the same Space.
+PiBot uses `cua sb ls --local --json` and `cua sb info local:NAME --json`. The CLI id is reusable, so the existing creation pin still requires the local `~/.cua/sandboxes/NAME.json` record (or an absolute `CUA_HOME` on the Pi server). Missing identity fails closed. Use the default local daemon or runtime, not a custom daemon endpoint. Never attach two controllers to the same Space.
+
+The Node SDK runs in a separate process. It requests a view-only PNG media stream without audio, falling back to Cua screenshot RPCs. The server gates pointer, keyboard and text requests separately. No global `cua do switch` or browser viewer ticket is used. For a folder installation run `npm install --ignore-scripts --omit=dev` in that folder first. Native SDK dependencies for the host platform are required.
 
 Read [SECURITY.md](SECURITY.md) before granting access. Review the agent’s default tools and permissions: do not grant it Work on the host, access to personal files, or administrative tools. While the plugin is active and recognizes the binding, PiBot blocks non-PiBot agent calls in that session. This is not a host sandbox. See the [0.2.1 validation report](SECURITY-VALIDATION.md) for test results and open checks.
 
 ### Create your first Space or switch to another
 
-Install the Cua CLI on the Pi server. Under the same Linux account that runs Pi Roam, check `cua --version` and `cua sb ls --local`. PiBot looks for `cua` in `~/.local/bin` and absolute directories on the server’s PATH. It also recognizes `cua-spaces`. No alias or symlink is required. If you have only that executable, substitute it for `cua` in these examples.
+Install the Cua CLI on the Pi server. Under the same OS account that runs Pi Roam, check `cua --version` and `cua sb ls --local`. PiBot looks for `cua` in `~/.local/bin` and absolute directories on the server’s PATH. It also recognizes `cua-spaces`. No alias or symlink is required. If you have only that executable, substitute it for `cua` in these examples.
 
-If you already have a compatible VM, start it and choose **Refresh list**. Do not delete it. A default Linux sandbox may be a container, so specify `--kind vm --runtime qemu` when creating a desktop.
+If you already have a compatible VM, start it and choose **Refresh list**. Do not delete it. A default Linux sandbox may be a container, so specify `--kind vm` when creating a desktop.
 
-PiBot lists compatible local Spaces. Only running Spaces with accessible VM files can be selected. To use another one, choose **Unlink → Revoke access** in PiBot. This ends the agent’s access, not the VM. Start another compatible Space in Cua, or expand **How to create a Space** in the picker. For example, with Cua Spaces 0.35.6 installed, run the following on the Pi server under the account that runs Pi Roam. Replace `my-space` with an unused name:
+PiBot lists compatible local Spaces. Only running Spaces with verifiable creation identity can be selected. To use another one, choose **Unlink → Revoke access** in PiBot. This ends the agent’s access, not the VM. Start another compatible Space in Cua, or expand **How to create a Space** in the picker. For example, with Cua Spaces 0.35.6 installed, run the following on the Pi server under the account that runs Pi Roam. Replace `my-space` with an unused name:
 
 ```sh
-cua --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop
+cua sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --name my-space --wait desktop
 ```
 
 This creates a new VM and may download an image. When the desktop is ready, select **Refresh list** in PiBot, choose the new Space and review the permission request. PiBot does not run this command for you.
 
 ## Try it
 
-Try “Open Google” in the linked chat. Choose **Split** to watch. **VM running** means the local VM process was verified, not that the display is streaming or the agent has control. The desktop toolbar shows who has control. **Unlink** revokes access after confirmation; it is not needed to retry.
+Try “Open Google” in the linked chat. Choose **Split** to watch. **VM running** means Cua reports the VM ready, not that the display is streaming or the agent has control. The desktop toolbar shows who has control. **Unlink** revokes access after confirmation; it is not needed to retry.
 
 For a local app preview, ask PiBot to start the app and give you a link. It should choose a free supported guest port first (e.g. 8000 for Python). `unsupported_port` means the port is outside the preview policy, even if HTTP works inside the VM. See `preview-ports.ts` for the allowed ports.
 
@@ -75,7 +77,7 @@ A request for a link tells the agent to use the local PiBot preview directly. Ot
 
 ## Optional operator checks
 
-From the reviewed source folder on the Pi server, run `node --test --test-timeout=5000 test/*.test.ts` and `pi-roam plugin check .` before installation. `node scripts/setup.ts doctor local:NAME` checks prerequisites without executing Cua. Replace NAME with the local Space name. This is a support tool, not a required setup step.
+From the reviewed source folder on the Pi server, run `node --test --test-timeout=5000 test/*.test.ts` and `pi-roam plugin check .` before installation. `node scripts/setup.ts doctor local:NAME` checks prerequisites using Cua without executing a guest command. Replace NAME with the local Space name. This is a support tool, not a required setup step.
 
 Setup stores the binding outside the project under `~/.local/share/pibot/space-v1/`. Never commit or share it. There is no automatic migration from older installations. Never install two controllers for the same guest. For an upgrade, stop work, revoke the old grant and disable the old controller first. Keep the source folder in place while installed.
 
@@ -88,11 +90,11 @@ The left side uses Pi Roam’s native session frame, including its composer and 
 - **Unlink → Revoke access** ends the binding without deleting the chat or VM. Stop active tasks first. PiBot keeps blocking host tools in the old chat until the plugin reloads; after that, normal Pi permissions may apply. Use this before uninstalling. Pi Roam preserves plugin data, including Global tool switches, across reinstallations.
 - **Archive** keeps the binding. Restore the session in Pi Roam or unlink to choose another Space. Archiving is not revocation.
 - **Delete** permanently removes the chat. When PiBot is loaded and receives the deletion event, it closes the matching runtime and clears its binding. The VM is not deleted.
-- **Session not found** can mean the session was deleted while PiBot was absent, or that a different Pi instance shares the same Linux home directory. Check the instance before disconnecting. PiBot never revokes automatically just because a lookup returned no session.
+- **Session not found** can mean the session was deleted while PiBot was absent, or that a different Pi instance shares the same home directory. Check the instance before disconnecting. PiBot never revokes automatically just because a lookup returned no session.
 
 ## Owner controls
 
-Open PiBot Space in the bound session. Looking does not stop the agent. Take over to block new agent operations and request cancellation of active work and local previews. Wait until idle, then click the desktop to focus. The manual choice persists across reloads. Returning control explicitly restores access. A read-only PNG fallback does not support input or clipboard.
+Open PiBot Space in the bound session. Looking does not stop the agent. Take over to block new agent operations and request cancellation of active work and local previews. Wait until idle, then click the desktop to focus. The manual choice persists across reloads. Returning control explicitly restores access. The CLI snapshot fallback does not support input or clipboard.
 
 **Text clipboard:** use the manual panel in a focused, secure browser context (localhost or HTTPS). Allow clipboard access only for a trusted Pi origin.
 
@@ -110,22 +112,22 @@ Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission de
 
 ## Troubleshooting
 
-Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. It checks executable presence and binding state without running the CLI or changing permissions. With `local:NAME` it also checks the named Space metadata. Exit codes: 0 checks passed, 1 check failed, 2 invalid arguments.
+Run `node scripts/setup.ts doctor` from the plugin folder under the Pi account. It checks executable presence and binding state without changing permissions; for a binding or named Space it queries Cua. With `local:NAME` it also checks the named Space metadata. Exit codes: 0 checks passed, 1 check failed, 2 invalid arguments.
 
 - **Creating / Starting**: PiBot checks again every five seconds while the picker is visible and Cua reports one of these states. If Cua has not written the local VM metadata yet, the Space may not appear until you select **Refresh list** after creation.
 - **Stopped**: start the VM in Cua, then refresh. PiBot does not start it automatically.
 - **VM not running**: after a host restart, start or resume the original Space in Cua, then select **Retry connection** or **Refresh list**. PiBot keeps the binding and manual control setting. It never starts a VM for you.
-- **VM status unverified**: check the VM in Cua and verify that the Pi server account can read the VM state and its own QEMU process information in `/proc`. A stale registration alone cannot authorize control. Do not edit runtime files to force a match.
-- **Running**: the local QEMU process was verified. The guest desktop may still be starting.
-- **VM files unavailable**: PiBot found the registration but cannot access the QEMU directory. Verify the Linux account, home directory and runtime permissions on the Pi server.
+- **VM status unverified**: run `cua sb info local:NAME --json` under the Pi account. Only a matching local VM reporting running and ready is eligible. Do not share raw diagnostic output.
+- **Running**: Cua reports a ready VM. The guest desktop may still be starting.
+- **Not ready**: check the original Space and its creation record. Do not edit the files to force a match.
 - **Cua CLI not found**: check `command -v cua` on the Pi server. Shell aliases and relative PATH entries are not executables. The CLI and its directory must be owned by the account or root and not writable by group or others. Refresh after installation; if the server’s PATH changed, restart Pi Roam first.
 - **No compatible VM**: check `cua sb ls --local`. A remote Space or container cannot be linked. Use the same home directory as Cua and a lowercase Space name starting with a letter, using only letters, digits and hyphens (63 characters maximum).
-- **No Spaces listed**: confirm the VM is running under the same Linux account as Pi. A metadata file without the QEMU runtime folder is not enough.
+- **No Spaces listed**: compare `cua sb ls --local --json` under the same account and Cua home as Pi.
 - **Selection expired**: the connection request is valid for five minutes and one attempt. Refresh the list, check the selected VM and authorize again.
 - **Session not connected** after setup: verify the session and restart of the intended Pi instance. Other sessions must remain disabled. Never bind a second session to work around this.
 - **Space unavailable**: verify that the original Space is running under the same account. If it was replaced, stop and investigate. Do not edit the metadata or pin files.
 - **Partial or stale binding**: if a grant was interrupted, an existing consent file can prevent retries. Verify which account and installation own it. Follow the revocation steps below before any new grant.
-- **No desktop input**: wait for takeover to finish and focus the desktop. A PNG preview is view-only. Check X11 and guest dependencies separately.
+- **No desktop input**: wait for takeover and focus the desktop. A preview is view-only. Check the native Cua SDK installation and guest cua-spacesd service.
 
 ## Upgrading
 
@@ -133,7 +135,7 @@ Keep the previous reviewed source and version for rollback. Stop work, take over
 
 ## Revoke or remove
 
-Take over first if possible. In PiBot, select **Unlink → Revoke access**. This retains the conversation and VM. For a GitHub installation, revoke access before removing the plugin through **Plugins**. Removing the plugin alone does not revoke a binding. If the interface is unavailable, run `node scripts/setup.ts revoke` from a reviewed copy of the source under the same Linux account and home directory as the Pi server. Check that the old session cannot act and preview URLs stop responding. After command-line revocation, restart the affected Pi instance before reconnecting. For a local folder installation, run the following from the installed source folder to remove the binding directory and plugin:
+Take over first if possible. In PiBot, select **Unlink → Revoke access**. This retains the conversation and VM. For a GitHub installation, revoke access before removing the plugin through **Plugins**. Removing the plugin alone does not revoke a binding. If the interface is unavailable, run `node scripts/setup.ts revoke` from a reviewed copy of the source under the same OS account and home directory as the Pi server. Check that the old session cannot act and preview URLs stop responding. After command-line revocation, restart the affected Pi instance before reconnecting. For a local folder installation, run the following from the installed source folder to remove the binding directory and plugin:
 
 ```sh
 node scripts/setup.ts uninstall

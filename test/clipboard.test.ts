@@ -17,7 +17,7 @@ async function fixture(t:TestContext){
  t.after(()=>{child.emit('close')});
  let valid=true;
  const panel=handover(gate('a',()=>valid,async()=>empty('finished')),()=>stream(()=>child as any));
- const frame=panel.frame('a');child.stdout.write('/9j/AAAA\n');await frame;
+ const frame=panel.frame('a');child.stdout.write('iVBORw0KGgoAAAAA\n');await frame;
  assert.equal(await panel.clipboard('a','','read',''),'');
  panel.access('a','stop','');const key=panel.input('a','','claim');assert.ok(key);
  assert.equal(drain(child.stdin),'f\n');
@@ -31,8 +31,8 @@ test('one explicit transfer in either direction, without interpreting text as in
  const read=panel.clipboard('a',key,'read','');
  assert.equal(await panel.clipboard('a',key,'read',''),'');
  const frame=panel.frame('a');assert.equal(drain(child.stdin),'r2:\nf\n');
- child.stdout.write('r2:'+encoded.slice(0,8));child.stdout.write(encoded.slice(8)+'\n/9j/AAAA\n');
- assert.equal(await frame,'/9j/AAAA');assert.equal(await read,sample);
+ child.stdout.write('r2:'+encoded.slice(0,8));child.stdout.write(encoded.slice(8)+'\niVBORw0KGgoAAAAA\n');
+ assert.equal(await frame,'iVBORw0KGgoAAAAA');assert.equal(await read,sample);
 });
 test('no clipboard without session, lease and bounded plain text',async t=>{
  const {panel,key,child}=await fixture(t);

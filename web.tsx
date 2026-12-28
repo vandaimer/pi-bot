@@ -41,17 +41,16 @@ const spaceIssues={
  stopped:['Stopped','Start this Space in Cua, then refresh the list.'],
  inactive:['VM not running','Start the original Space in Cua, then refresh.'],
  unverified:['VM status unverified','Check the VM and its permissions in Cua, then refresh.'],
- runtime:['VM files unavailable','Pi Roam can see the registration but cannot access the QEMU folder. Check the Linux account, home directory and permissions.'],
+ runtime:['VM files unavailable','PiBot cannot verify the original Space. Check the account, home directory and permissions.'],
  unknown:['Not ready','Check this Space in Cua. PiBot cannot verify its state or identity yet.']
 };
 const help:Record<string,string>={
- macHost:'Pi Roam is running on macOS. This beta can’t connect to a Space hosted on a Mac, even if the guest runs Ubuntu.',
  unsupportedHost:'This beta can’t connect to local Spaces on this operating system.',
  empty:'No compatible Spaces found. Start an existing Space or create a new one in Cua, then refresh this list.',
  waiting:'Spaces found, but none are ready to connect. Check the status below.',
- cliMissing:'PiBot can’t find the Cua CLI. Install cua for the Linux account running Pi Roam, then refresh.',
- incompatible:'Cua records found, but none match a local Linux QEMU VM. Containers and remote Spaces are not supported. Check the VM name and metadata permissions.',
- setup:'PiBot can’t read the local Space or binding directory. Check the Linux account and permissions.',
+ cliMissing:'PiBot can’t find the Cua CLI. Install cua for the account running Pi Roam, then refresh.',
+ incompatible:'Cua records found, but none match a local Ubuntu VM. Containers and remote Spaces are not supported. Check the VM name and metadata permissions.',
+ setup:'Check cua sb ls --local --json and the private binding directory. Check the account and permissions.',
  existing:'This computer already has a binding. Review or revoke it before connecting another Space.',
  unavailable:'Unable to verify the original Space. Check that it is running. If you recreated the VM, do not reuse the previous binding.',
  unreachable:'Connection check failed. PiBot will retry automatically. No action was repeated.',
@@ -146,7 +145,7 @@ function Workspace(){
   },failed);
   return ()=>{stale=true};
  },[api,overlap,reload,confirm,busy,target]);
- const unsupported=info?.state==='macHost'||info?.state==='unsupportedHost';
+ const unsupported=info?.state==='unsupportedHost';
  const recovering=info?.state==='unreachable'||(!!info?.session&&info.state!=='bound');
  const watching=!target&&!busy&&!confirm&&info?.unavailable?.some(item=>item.reason==='creating'||item.reason==='starting');
  useEffect(()=>{
@@ -201,14 +200,14 @@ function Workspace(){
    {mode!=='chat'&&<div className={styles.screen}><Panel key={session} session={session}/></div>}
   </div>:<div className={styles.start}><section className={styles.card}>
    <small><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M2 4h20v13H2z M12 17v4M8 21h8"/></svg> Local computer</small>
-   <h1>{unsupported?'Linux host required':target?'Connect to '+target.ref.slice(6)+'?':badge?.title??(info?'Choose your Space':'Checking connection…')}</h1>
+   <h1>{unsupported?'Unsupported host':target?'Connect to '+target.ref.slice(6)+'?':badge?.title??(info?'Choose your Space':'Checking connection…')}</h1>
    {target?<>
     <p>PiBot will create a private session. Until you revoke access, its agent can run commands, view the desktop and open local previews on this Space.</p>
     <p>Use a VM without credentials, personal folders or another controller. PiBot blocks other agent tools while linked. Keep host permissions off even after unlinking.</p>
     <div className={styles.actions}><button disabled={busy} onClick={()=>choose(undefined)}>Back</button><button className={styles.primary} disabled={busy} onClick={()=>void connect()}>{busy?'Connecting…':'Authorize and connect'}</button></div>
    </>:unsupported?<>
     <p role="status">{help[info!.state]}</p>
-    <p>Run Pi Roam and Cua on the same Linux machine with a local QEMU VM. You can use a browser on another computer to open that Linux Pi Roam instance.</p>
+    <p>Run Pi Roam and Cua under the same account on Linux or macOS with a local Ubuntu VM.</p>
     <p>Keep your existing Space. Refreshing or reinstalling won’t change host support.</p>
     <a className={styles.go} href="https://github.com/vandaimer/pi-bot#requirements" target="_blank" rel="noopener noreferrer">View requirements ↗</a>
    </>:<>
@@ -228,12 +227,12 @@ function Workspace(){
      <summary>How to create a Space</summary>
      {info.state==='cliMissing'?<p>Follow the <a href="https://github.com/trycua/cua#readme" target="_blank" rel="noopener noreferrer">Cua installation guide</a>. Check <code>cua --version</code> on the Pi server. PiBot searches <code>~/.local/bin</code> and the server’s PATH. Restart Pi Roam if its PATH changed.</p>:<p>Create a separate Ubuntu desktop in Cua. Your existing Spaces stay intact.</p>}
      <ol>
-      <li>On the Pi server, open a terminal as the Linux user who runs Pi Roam.</li>
+      <li>On the Pi server, open a terminal as the user who runs Pi Roam.</li>
       <li>Choose an unused name in place of <code>my-space</code> and run this Cua command:</li>
      </ol>
-     <code className={styles.example} dir="ltr">cua --embedded sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --runtime qemu --name my-space --wait desktop</code>
+     <code className={styles.example} dir="ltr">cua sb create ghcr.io/trycua/linux:24.04 --on local --kind vm --name my-space --wait desktop</code>
      <p>Once the desktop is ready, select <strong>Refresh list</strong> here. Connecting requires your approval.</p>
-     <p>Already created one? Run <code>cua sb ls --local</code> under the same account. Check that it is a Linux QEMU VM, not a container. You don’t need to recreate it to refresh.</p>
+     <p>Already created one? Run <code>cua sb ls --local</code> under the same account. Check that it is an Ubuntu VM, not a container. You don’t need to recreate it to refresh.</p>
     </details>}
     <button className={badge?styles.primary:styles.refresh} disabled={!api||!info} onClick={()=>{if(!badge)setInfo(undefined);recheck()}}>{info?.session?'Retry connection':'Refresh list'}</button>
    </>}
@@ -278,7 +277,7 @@ function Panel({session}:{session:SessionId}){
  const expand=full?'Exit full screen':'Full screen';
  return <div ref={box} className={styles.panel}>
   <div className={styles.bar}>
-   <div role="status" className={styles.status} data-online={available&&active&&(image==='jpeg'&&!human||image==='manual')?'':undefined} title={label}>
+   <div role="status" className={styles.status} data-online={available&&active&&(image==='live'&&!human||image==='manual')?'':undefined} title={label}>
     <i className={styles.dot} aria-hidden="true"/><span>{label}</span>
    </div>
    {available&&<button disabled={pending||(human&&busy)}
@@ -310,14 +309,14 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
  const {overlap:capture}=useAction(snap);
  const el=useRef<HTMLDivElement>(null),img=useRef<HTMLImageElement>(null);
  const [signal,setSignal]=useState('loading'),[problem,problemSet]=useState(''),[retry,reconnect]=useState(0);
- useLayoutEffect(()=>{report(manual&&signal==='jpeg'?(channel?'manual':problem?'blocked':'loading'):signal);return ()=>report('loading')},[report,signal,manual,channel,problem]);
+ useLayoutEffect(()=>{report(manual&&signal==='live'?(channel?'manual':problem?'blocked':'loading'):signal);return ()=>report('loading')},[report,signal,manual,channel,problem]);
  useEffect(()=>{
   if(!link)return;
   let dead=false,timer:ReturnType<typeof setTimeout>,failures=0;
   setSignal('loading');
   async function frame(){
    if(dead||!link)return;
-   let data='',type='jpeg';
+   let data='',type='live';
    try{
     const result=await read(ctx=>link.plain.frame({session},ctx));
     if(result.kind==='done')data=result.value;
@@ -327,15 +326,15 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
     }
    }catch{/* Retry disconnected streams, never replay input. */}
    if(dead)return;
-   if(data&&img.current){img.current.src=`data:image/${type};base64,${data}`;setSignal(type)}else setSignal('offline');
-   failures=data&&type==='jpeg'?0:failures+1;
+   if(data&&img.current){img.current.src=`data:image/png;base64,${data}`;setSignal(type)}else setSignal('offline');
+   failures=data&&type==='live'?0:failures+1;
    if(failures>=3){if(!data)img.current?.removeAttribute('src');setSignal(data?'preview':'failed');return}
-   timer=setTimeout(frame,type==='jpeg'&&data?(manual?30:140):2000);
+   timer=setTimeout(frame,type==='live'&&data?(manual?30:140):2000);
   }
   void frame();return()=>{dead=true;clearTimeout(timer)};
  },[link,read,capture,snap,session,retry,manual]);
  useEffect(()=>{
-  problemSet('');channelSet(undefined);if(!link||!manual||signal!=='jpeg')return;
+  problemSet('');channelSet(undefined);if(!link||!manual||signal!=='live')return;
   const surface=el.current,picture=img.current;
   if(!surface||!picture)return;
   async function input(key:string,body:string){
@@ -356,14 +355,14 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
    return ()=>{current=false;detach();channelSet(undefined);showFallback(false);hintSet('')};
   },()=>problemSet('Can’t connect the controls. Check for another open PiBot tab, then retry.'));
  },[link,send,transfer,session,manual,signal,retry]);
- const notice=heldState.kind==='failed'||heldState.kind==='unavailable'?'Display service unavailable.':signal==='loading'?'Connecting…':signal==='failed'?'No video from this Space. Check that the VM and its X11 desktop are running.':signal==='preview'?'Last snapshot · input unavailable':signal==='offline'?'Reconnecting…':signal==='png'?'Preview only · reconnecting':problem;
+ const notice=heldState.kind==='failed'||heldState.kind==='unavailable'?'Display service unavailable.':signal==='loading'?'Connecting…':signal==='failed'?'No video from this Space. Check that the VM and its Cua desktop are running.':signal==='preview'?'Last snapshot · input unavailable':signal==='offline'?'Reconnecting…':signal==='png'?'Preview only · reconnecting':problem;
  return <>
  <div ref={el} tabIndex={manual?0:-1} aria-label="Space desktop" className={styles.surface} style={{touchAction:manual?'none':'auto'}}>
   <img ref={img} alt="" draggable={false}/>
   {hint&&!notice&&<div role="status" className={styles.overlay} data-hint="">{hint}</div>}
   {notice&&<div role="status" className={styles.overlay}>{notice} {(problem||signal==='failed'||signal==='preview')&&<button onClick={()=>reconnect(x=>x+1)}>Reconnect</button>}</div>}
  </div>
- {fallback&&manual&&signal==='jpeg'&&channel&&<ClipboardBar remote={channel}/>}
+ {fallback&&manual&&signal==='live'&&channel&&<ClipboardBar remote={channel}/>}
  </>;
 }
 function ClipboardBar({remote}:{remote:Transfer}){

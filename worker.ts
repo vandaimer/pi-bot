@@ -65,7 +65,7 @@ Ask before forwarding unless the person requested a link. Never use Pi Roam port
   names,scope:'main',seed:'PiBot',
  });
  switchedTools(self,Tools,[
-  defineTool({scope:'main',name:agentTool(Tools.name,'status'),description:'Check Space consent and pinned local metadata, without running a command.',parameters:obj({}),structuredOutputSchema:Status,replay:'safe',
+  defineTool({scope:'main',name:agentTool(Tools.name,'status'),description:'Check consent, pinned identity and readiness via Cua without running a guest command.',parameters:obj({}),structuredOutputSchema:Status,replay:'safe',
    execute:async (_args,_api,context)=>answered(agentState(await chord(async ctx=>(await ctx.get(space,{})).status({},ctx),context)))}),
   defineTool({scope:'main',name:agentTool(Tools.name,'screen'),description:'Observe the current Cua Space desktop. Use image(result.image) if present.',parameters:obj({}),structuredOutputSchema:Result,
    execute:async (_args,_api,context)=>{

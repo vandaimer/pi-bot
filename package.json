@@ -19,6 +19,7 @@
   },
   "files": [
     "/*.ts",
+    "/desktop.mjs",
     "/*.tsx",
     "/panel.module.css",
     "/plugin.json",
@@ -40,5 +41,8 @@
   },
   "keywords": [
     "pi-roam-plugin"
-  ]
+  ],
+  "dependencies": {
+    "@trycua/cua": "0.35.6"
+  }
 }
