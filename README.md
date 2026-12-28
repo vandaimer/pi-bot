@@ -45,7 +45,7 @@ Open the linked chat in **Coding** or the **PiBot** app to continue the same Pi 
 | Cua | [Cua CLI](https://github.com/trycua/cua#readme) and `@trycua/cua` SDK 0.35.6; one ready local VM. Cua chooses the runtime. |
 | Guest | Ubuntu 24.04 with cua-spacesd desktop, `/home/cua`, Bash and GNU `timeout` |
 
-PiBot uses `cua sb ls --local --json` and `cua sb info local:NAME --json`. The CLI id is reusable, so the existing creation pin still requires the local `~/.cua/sandboxes/NAME.json` record (or an absolute `CUA_HOME` on the Pi server). Missing identity fails closed. Use the default local daemon or runtime, not a custom daemon endpoint. Never attach two controllers to the same Space.
+PiBot uses `cua sb ls --local --json` and `cua sb info local:NAME --json`. The CLI id is reusable, so the existing creation pin still requires the local `~/.cua/sandboxes/NAME.json` record (or an absolute `CUA_HOME` on the Pi server). A pre-existing VM without `create_id` can use its Cua-generated instance token and creation time for a local identity check. PiBot saves only a fingerprint. Missing identity fails closed. Use the default local daemon or runtime, not a custom daemon endpoint. Never attach two controllers to the same Space.
 
 The Node SDK runs in a separate process. It requests a view-only PNG media stream without audio, falling back to Cua screenshot RPCs. The server gates pointer, keyboard and text requests separately. No global `cua do switch` or browser viewer ticket is used. For a folder installation run `npm install --ignore-scripts --omit=dev` in that folder first. Native SDK dependencies for the host platform are required.
 

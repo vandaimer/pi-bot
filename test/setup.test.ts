@@ -299,3 +299,32 @@ test('ready VM: report the exact identity failure without disclosing metadata or
  writeFileSync(metadata,'{');assert.equal((await wizard.list()).unavailable[0].reason,'recordInvalid');
  unlinkSync(metadata);assert.equal((await wizard.list()).unavailable[0].reason,'recordMissing');
 });
+
+test('pre-existing Space without create_id: pin the instance and timestamp, never the name or raw token',async t=>{
+ const {config,metadata,pin,consent}=fixture(t),wizard=onboarding(config);
+ const token='19a045bcef962d78'.repeat(2);
+ const original={...meta,create_id:undefined,env_token:token,created_at:'2026-03-08T11:24:30.000Z'};
+ const write=(changes={})=>writeFileSync(metadata,JSON.stringify({...original,...changes}));
+ write();const list=await wizard.list();assert.equal(list.state,'choose');
+ assert.ok(!JSON.stringify(list).includes(token));
+ const stale=list.spaces[0];write({env_token:'ab'.repeat(16)});
+ assert.equal(await wizard.connect(ref,stale.ticket,true,async()=>assert.fail()),'');
+ write();const fresh=(await wizard.list()).spaces[0];
+ assert.equal(await wizard.connect(ref,fresh.ticket,true,async()=>session),session);
+ for(const path of [pin,consent])assert.ok(!readFileSync(path,'utf8').includes(token));
+ const loaded=readBinding(config);assert.equal(loaded.match(),true);
+ for(const changes of [{env_token:'ab'.repeat(16)},{env_token:undefined},{created_at:'different'},{create_id:'new'}]){
+  write(changes);assert.equal(loaded.match(),false);
+ }
+ write();assert.equal(readBinding(config).match(),true);
+});
+test('no downgrade of an established create_id pin and no name-only authorization',async t=>{
+ const {config,metadata,bind}=fixture(t),wizard=onboarding(config);
+ const env_token='abcd0123'.repeat(4);
+ const write=(changes={})=>writeFileSync(metadata,JSON.stringify({...meta,create_id:null,env_token,...changes}));
+ for(const changes of [{env_token:''},{env_token:'short'},{env_token:'0'.repeat(32)},{env_token:'z'.repeat(32)},{created_at:null},{create_id:123}]){
+  write(changes);assert.deepEqual((await wizard.list()).spaces,[]);
+ }
+ write({create_id:meta.create_id});bind();const loaded=readBinding(config);assert.ok(loaded.match());
+ write();assert.equal(loaded.match(),false);
+});

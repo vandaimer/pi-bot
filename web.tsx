@@ -48,7 +48,7 @@ const spaceIssues={
  recordMismatch:['Name mismatch','The name in the creation record does not match the Space selected by Cua.'],
  guestOS:['Guest OS not verified','PiBot expected os_type=linux in the VM record. This check is about the guest, not the Mac.'],
  guestAddress:['Guest address not verified','Cua reports a ready local VM, but its record does not specify 127.0.0.1. PiBot cannot verify this address yet. Do not edit the record.'],
- creationId:['Creation ID unavailable','Cua reports a ready VM, but its record lacks a valid create_id. PiBot cannot safely bind by name alone.'],
+ creationId:['Instance identity unavailable','Cua reports a ready VM, but PiBot cannot verify a creation ID or a compatible instance token. Keep the VM and check the Cua version. Do not share the record.'],
  creationTime:['Creation time unavailable','Cua reports a ready VM, but its record lacks a valid created_at. Keep the existing VM.'],
  unknown:['Identity not verified','Keep the existing Space. PiBot cannot verify its creation identity.']
 };
