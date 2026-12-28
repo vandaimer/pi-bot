@@ -1,13 +1,14 @@
 # PiBot Space
 
 ## Unreleased
-- Separate the Space picker and recovery view from workspace effects. Keep selection tickets and consent actions in the workspace.
 
-- Separate the agent menu and setup guide from workspace connection and refresh policy. No changes to permissions or the wire protocol.
+## [0.2.2] — Cua discovery and desktop responsiveness (public beta)
 
-- Use Cua CLI inventory and readiness instead of reading QEMU state and host processes. Retain the creation pin. Enable experimental macOS hosts for local Ubuntu VMs.
-- Use CLI-only Cua MCP over private stdio for desktop screenshots, mouse, keyboard, clipboard and guest browser opening. No native Node SDK required. Use a Node watchdog for local CLI forwards.
-- Detect `cua` and `cua-spaces` on the server. Keep setup help visible even before the CLI is installed and retry discovery on refresh.
+- Find either `cua` or `cua-spaces` on the Pi server. Show setup help even before installation and retry discovery on refresh.
+- Check Space readiness through the Cua CLI instead of inspecting QEMU processes. Keep the VM creation identity pinned. macOS hosts are experimental; Linux remains the test host.
+- Use the Cua CLI for desktop input, screenshots, clipboard and guest browser launch without a native Node SDK. Monitor preview forwards with a Node watchdog.
+- Avoid overlapping access checks when the server responds slowly.
+- Separate the picker, desktop, clipboard, previews and worker guidance. Check the packaged plugin and exercise onboarding with a simulated Space in CI.
 
 ## [0.2.1] — Public beta
 
