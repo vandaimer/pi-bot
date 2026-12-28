@@ -1,7 +1,9 @@
 import {SpacePicker} from './space-picker.tsx';
 import {pickerView} from './picker-view.ts';
+import {DesktopBar} from './desktop-bar.tsx';
+import {desktopView,surfaceNotice} from './desktop-view.ts';
 import {displayIssues} from './display-issues.ts';
-import {connectInput,manualLabel} from './input-session.ts';
+import {connectInput} from './input-session.ts';
 import {Agents,SpaceGuide} from './features-web.tsx';
 import {workspaceView} from './workspace-view.ts';
 import {inspectionFailure,unavailableHint} from './connection.ts';
@@ -207,29 +209,17 @@ function Panel({session}:{session:SessionId}){
   return ()=>{clearInterval(timer);rev.current++;changing.current=false;setPending(false)};
  },[held,active,session]);
  const [image,setImage]=useState('loading');
- const human=view.state==='stopped',available=!!held&&(human||view.state==='enabled'),busy=view.activity==='busy';
- const label=hold.kind==='failed'||hold.kind==='unavailable'||view.state==='disconnected'?'Disconnected':!held?'Connecting…':view.state==='disabled'?'Session not connected':view.state==='unavailable'?'Space unavailable':!available?'Connecting…':pending?'Switching control…':human?(busy?'Stopping…':manualLabel(image)):(busy?'PiBot is working':'PiBot has control');
- const expand=full?'Exit full screen':'Full screen';
+ const model=desktopView(hold.kind,view,image,active,pending);
  return <div ref={box} className={styles.panel}>
-  <div className={styles.bar}>
-   <div role="status" className={styles.status} data-online={available&&active&&(image==='live'&&!human||image==='manual')?'':undefined} title={label}>
-    <i className={styles.dot} aria-hidden="true"/><span>{label}</span>
-   </div>
-   {available&&<button disabled={pending||(human&&busy)}
-    title={human?'Allow PiBot to run commands and observe this VM until you take control again.':'Block new PiBot actions. Processes already running in the VM may continue.'}
-    onClick={()=>void request(human?'enable':'stop')}>
-    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={human?'M9 4 3 10l6 6M3 10h11a6 6 0 0 1 6 6v3':'M4 3l16 10-7 1-3 7z'}/></svg>
-    {human?'Return control to PiBot':'Take control'}</button>}
-   {document.fullscreenEnabled&&<button className={styles.expand} aria-label={expand} title={expand} onClick={()=>void (full?document.exitFullscreen():box.current?.requestFullscreen())?.catch(()=>{})}>
-    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={full?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5'}/></svg>
-   </button>}
-  </div>
-  {held&&!available&&view.state!=='connecting'&&<section className={styles.guide}>
+  <DesktopBar model={model} full={full} canExpand={document.fullscreenEnabled}
+   toggle={()=>void request(model.human?'enable':'stop')}
+   expandScreen={()=>void (full?document.exitFullscreen():box.current?.requestFullscreen())?.catch(()=>{})}/>
+  {model.guide&&<section className={styles.guide}>
    <strong>{view.state==='unavailable'?'Check your Space':'Work in PiBot'}</strong>
    <p>{view.state==='unavailable'?unavailableHint:'Open the app to choose a Space or resume the connected session.'}</p>
    <a className={styles.go} href={homePath([],PiBotApp)}>Open PiBot →</a>
   </section>}
-  {available&&active&&<Surface report={setImage} key={human&&!busy&&!pending?'manual':'observe'} session={session} manual={human&&!busy&&!pending}/>}
+  {model.mode&&<Surface report={setImage} key={model.mode} session={session} manual={model.mode==='manual'}/>}
  </div>;
 }
 function Surface({session,manual,report}:{session:SessionId,manual:boolean,report:(value:string)=>void}){
@@ -295,7 +285,7 @@ function Surface({session,manual,report}:{session:SessionId,manual:boolean,repor
    return ()=>{current=false;detach();channelSet(undefined);showFallback(false);hintSet('')};
   },()=>problemSet('Can’t connect the controls. Check for another open PiBot tab, then retry.'));
  },[link,send,transfer,session,manual,signal,retry]);
- const notice=heldState.kind==='failed'||heldState.kind==='unavailable'?'Display service unavailable.':signal==='loading'?'Connecting…':signal==='failed'?'No video. '+displayError:signal==='preview'?'Last snapshot · input unavailable. '+displayError:signal==='offline'?'Reconnecting…':signal==='png'?'Preview only · reconnecting':problem;
+ const notice=surfaceNotice(heldState.kind,signal,displayError,problem);
  return <>
  <div ref={el} tabIndex={manual?0:-1} aria-label="Space desktop" className={styles.surface} style={{touchAction:manual?'none':'auto'}}>
   <img ref={img} alt="" draggable={false}/>
