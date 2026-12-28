@@ -25,6 +25,6 @@ try{
   writeFileSync(bridge,lines.join('\n'));
   console.log('Enabled:',slots.filter((_,i)=>!(mask&(1<<i))).map(([name])=>name).join(', ')||'core only');
   execFileSync('pi-roam',['plugin','check','.'],{cwd,stdio:'inherit'});
-  execFileSync(process.execPath,['--test','test/architecture.test.ts','test/workspace.test.ts'],{cwd});
+  execFileSync(process.execPath,['--test','test/architecture.test.ts','test/workspace.test.ts','test/picker.test.ts'],{cwd});
  }
 }finally{rmSync(temp,{recursive:true,force:true})}

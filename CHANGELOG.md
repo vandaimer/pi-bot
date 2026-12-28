@@ -1,6 +1,7 @@
 # PiBot Space
 
 ## Unreleased
+- Separate the Space picker and recovery view from workspace effects. Keep selection tickets and consent actions in the workspace.
 
 - Separate the agent menu and setup guide from workspace connection and refresh policy. No changes to permissions or the wire protocol.
 

@@ -1,3 +1,5 @@
+export const unavailableHint='Unable to verify the original Space. Check that it is running. If you recreated the VM, do not reuse the previous binding.';
+
 // A ready Cua VM is not proof of a live desktop or permission to act.
 export function connection(state:string){
  switch(state){

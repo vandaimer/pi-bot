@@ -46,4 +46,4 @@ Without the menu, the workspace header still shows the linked computer and its c
 
 ### Next slices
 
-Separate the picker and recovery views from workspace effects, then isolate desktop presentation from input transport. A future preview extraction must remove its permission, tool guidance and handlers together while keeping revocation mandatory. Do not replace independent security checks with UI-derived state or a global feature registry.
+Keep picker and recovery presentation in `space-picker.tsx` with display data derived by `picker-view.ts`. Selection resolves against the current workspace inventory; authorization remains a separate action. Next, isolate desktop presentation from input transport. A future preview extraction must remove its permission, tool guidance and handlers together while keeping revocation mandatory. Do not replace independent security checks with UI-derived state or a global feature registry.
