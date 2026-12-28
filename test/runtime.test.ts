@@ -66,3 +66,17 @@ test('takeover remains immediate during a slow panel refresh',async t=>{
  const stop=app.access('bound','stop','');assert.ok(manual);
  probe.resolve();assert.equal((await stop).state,'stopped');assert.equal((await resume).state,'stopped');
 });
+
+test('observation is not takeover; a transient failed verification discards results without changing consent',async t=>{
+ t.mock.timers.enable({apis:['setInterval']});
+ const started=Promise.withResolvers<void>(),finish=Promise.withResolvers<void>();let valid=true,calls=0;
+ const app=runtime({session:'bound',match:()=>valid},async()=>{
+  calls++;started.resolve();await finish.promise;return {...empty('finished'),stdout:'late'};
+ },{read:()=>true,save:()=>assert.fail('observation cannot change consent')});
+ t.after(app.dispose);
+ const task=app.run('bound',{kind:'act',command:'test'});await started.promise;
+ assert.equal((await app.access('bound','read','')).state,'enabled');
+ valid=false;t.mock.timers.tick(501);valid=true;finish.resolve();
+ assert.deepEqual(await task,empty('access-unverified'));assert.equal(calls,1);
+ assert.equal((await app.access('bound','read','')).state,'enabled');
+});

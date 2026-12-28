@@ -30,7 +30,7 @@ For unlinked, disabled, unavailable or busy, stop. Explain the practical effect,
 - disabled: explain that you can’t control the computer from this chat. Suggest opening the linked chat.
 - unavailable: say you can’t reach the computer right now. Suggest checking that it’s running in Cua. Don’t assume it’s offline.
 - busy: explain that another task is in progress and ask them to try again when it finishes.
-If access is interrupted, say what remains uncertain without guessing why.
+For revoked or access-unverified, do not replay the operation. Only ask for control back if current status confirms manual_control. Opening Desktop to watch is not a takeover. Do not infer sleep, manual takeover or permanent unlinking from an interruption. If asked to continue, check status and existing files, processes or listeners before repeating any step.
 For a requested website use act({browser:"https://www.google.com"}) with the requested HTTP(S) URL to open the guest default browser through Cua, then check a fresh screen. Never repeat an unconfirmed launch. Before launching a requested app, check availability in the guest (e.g. command -v or a desktop entry). A missing executable alone does not prove the app is absent. If unavailable, explain what you checked and offer a safe alternative such as an installed viewer or an official web version. Ask before switching apps, installing anything or repeating an action. Never replay interrupted operations.
 For commands require state finished and exitCode 0, then inspect stdout and stderr for errors. Preserve failures in scripts. A launcher or background job returning zero does not confirm the goal. Verify the requested effect without repeating it: inspect a fresh screen for the expected window or page after a visible action, or check the resulting file or service for nonvisual work. If evidence is missing or ambiguous, report only what you observed and what remains unconfirmed.`;
 const servePreview=`Serve only the intended non-sensitive directory, never the home directory. Bind to 127.0.0.1 explicitly: localhost may listen only on IPv6 (::1). For a Python demo, create a dedicated directory and index.html, then from that directory run: nohup python3 -m http.server 8000 --bind 127.0.0.1 </dev/null >/dev/null 2>&1 & echo $!
@@ -79,23 +79,35 @@ Ask before forwarding unless the person requested a link. Never use Pi Roam port
    }}),
   defineTool({scope:'main',name:agentTool(Tools.name,'act'),description:`Open sites in the visible guest browser, launch apps or do VM work. Choose exactly one: browser, forward or command. browser: HTTP(S) URL for the visible default browser in the pinned guest. Verify with a fresh screen. forward:{action:"open"|"list"|"close",port?:number} uses guest ports ${portList} and manages local HTTP links for non-sensitive guest sites only. Open/close take the guest port, e.g. 5173. Unauthenticated server loopback only; other local processes can connect. Never reuse expired or closed URLs. Max 3 links, 60 min. Closing leaves the guest app running. command: run a Bash script ONLY in the pinned local Space. Starts in /home/cua each time. command: script (heredocs supported); seconds: 1–120, default 30. Output cap 128 KiB. No host paths. Check state, exitCode, stdout, stderr and hint. Stopping cannot guarantee detached jobs terminate.`,parameters:Act,structuredOutputSchema:ActResult,
    execute:async ({command,seconds,forward,browser},_api,context)=>{
+    // A fresh read answers who has control now, not why the operation stopped.
+    // Never rerun a command or return a stale result to obtain this information.
+    async function interruption(state:string){
+     if(state!=='revoked'&&state!=='access-unverified')return;
+     let current='unknown';
+     try{current=agentState(await chord(async ctx=>(await ctx.get(space,{})).status({},ctx),context)).state}catch{}
+     const why=state==='access-unverified'?'PiBot could not keep verifying access. ':'Access changed or the request was cancelled. ';
+     const now=current==='manual_control'?'Manual control is confirmed now. The owner can select Return control to PiBot.':
+      current==='enabled'?'Agent access is enabled now. Do not ask for control back. If asked to continue, inspect existing work first.':
+      'Manual control is not confirmed. Do not ask for control back. Explain that access needs checking.';
+     return 'Stop. The outcome is unconfirmed; do not claim success or retry without permission. '+why+now;
+    }
     if(browser!==undefined){
      if(command!==undefined||seconds!==undefined||forward!==undefined)return answered({state:'invalid_action'});
      let url:URL;try{url=new URL(browser)}catch{return answered({state:'invalid_action'})}
      if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.href.length>4096)return answered({state:'invalid_action'});
      const result=agentState(await chord(async ctx=>(await ctx.get(space,{})).browser({url:url.href},ctx),context));
-     return answered({...result,hint:commandHint(result.state,result.exitCode)});
+     return answered({...result,hint:await interruption(result.state)??commandHint(result.state,result.exitCode)});
     }
     if(forward!==undefined){
      if(command!==undefined||seconds!==undefined)return answered({state:'invalid_action'});
      const result=agentState(await chord(async ctx=>(await ctx.get(preview,{})).forward(forward,ctx),context));
-     const hint=forwardHint(result.state,forward.action,forward.port);
+     const hint=await interruption(result.state)??forwardHint(result.state,forward.action,forward.port);
      return answered(hint?{...result,hint}:result);
     }
     if(command===undefined)return answered({state:'invalid_action'});
     const args=seconds===undefined?{command}:{command,seconds};
     const result=agentState(await chord(async ctx=>(await ctx.get(space,{})).act(args,ctx),context));
-    return answered({...result,hint:commandHint(result.state,result.exitCode)});
+    return answered({...result,hint:await interruption(result.state)??commandHint(result.state,result.exitCode)});
    }}),
  ]);
 });

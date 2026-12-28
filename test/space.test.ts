@@ -159,6 +159,11 @@ test('worker registers only main-agent Space tools',async t=>{
    assert.doesNotMatch(hint,/Success!|private diagnostic/);
    return hint;
   }
+  record.state='enabled';
+  assert.match(await run('access-unverified',-1),/could not keep verifying access.*enabled now.*Do not ask for control back/);
+  assert.match(await run('revoked',-1),/enabled now.*inspect existing work/);
+  record.state='stopped';assert.match(await run('revoked',-1),/Manual control is confirmed now.*Return control/);
+  record.offline=true;assert.match(await run('revoked',-1),/not confirmed.*Do not ask for control back/);record.offline=false;
   assert.match(await run('exec-unsupported',-1),/No guest command ran.*cua sb exec --help/);
   assert.match(await run('finished',0),/does not confirm the goal.*fresh screen/);
   for(const code of [1,127,-1])assert.match(await run('finished',code),/nonzero.*Do not claim success.*safe alternative.*ask before installing or retrying/);
