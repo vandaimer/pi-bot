@@ -1,3 +1,4 @@
+import {pollAccess} from '../access-poll.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {desktopView,surfaceNotice} from '../desktop-view.ts';
@@ -23,4 +24,22 @@ test('a snapshot is not a live input connection',()=>{
  assert.equal(surfaceNotice('ready','preview','Timeout',''),'Last snapshot · input unavailable. Timeout');
  assert.equal(surfaceNotice('failed','live','',''),'Display service unavailable.');
  assert.equal(surfaceNotice('ready','live','','Lease lost'),'Lease lost');
+});
+
+test('slow access reads skip ticks, resume after settling and stop on cleanup',async t=>{
+ t.mock.timers.enable({apis:['setInterval']});
+ const slow=Promise.withResolvers<void>();
+ let calls=0;
+ const stop=pollAccess(()=>{calls++;return slow.promise});
+ assert.equal(calls,1);
+ t.mock.timers.tick(4500);
+ assert.equal(calls,1);
+ slow.resolve();
+ await slow.promise;
+ t.mock.timers.tick(1500);
+ assert.equal(calls,2);
+ stop();
+ await slow.promise;
+ t.mock.timers.tick(3000);
+ assert.equal(calls,2);
 });

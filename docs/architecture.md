@@ -32,7 +32,7 @@ Use the [Pi Threads composition pattern](https://github.com/vandaimer/pi-threads
 | Identity, exclusive consent, cancellation, manual handback, session fence | Core server and worker | Never optional. Verify at the operation boundary, even when the UI looks ready. |
 | Cua CLI, MCP and process management | Server adapters and desktop helper | Keep host details out of the web and worker facets. |
 | Which session to render, when to refresh, which status to show | `workspace-view.ts` and `connection.ts` | Derive one view from the latest inspection. A remembered session does not authorize actions. |
-| Owner actions, focus listeners, RPCs and effects | `web.tsx` | Keep consent prompts and connection recovery available without optional UI. |
+| Owner actions, focus listeners, RPCs and effects | `web.tsx`, `desktop-panel.tsx` | Keep consent prompts and connection recovery available without optional UI. |
 | Agent menu and creation instructions | `features/<name>/web.tsx` | Receive only display data through `features-web.tsx`. Never pass a session handle, ticket or RPC client. |
 
 ### Adding or removing a contribution
