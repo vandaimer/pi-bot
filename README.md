@@ -151,6 +151,18 @@ This does not delete the VM, guest jobs, logs, older installations or unrelated 
 
 [Architecture and feature boundaries](docs/architecture.md)
 
+### Reproducible host checks
+
+From a full checkout, use the Node version in `.node-version`, npm and tar:
+
+```sh
+node scripts/check-host.mjs
+```
+
+This installs the locked `.github/ci/` test dependencies in a temporary directory with npm lifecycle scripts disabled. It type-checks the packed plugin, loads it with Pi Roam 1.12.0 and runs the web removal matrix. It needs npm registry access or a warm cache, not a local Pi installation or Cua VM. The host, compiler and browser driver are test fixtures only; the distributed plugin does not include them. Chromium itself is not installed or started by this check.
+
+To update the fixture, align its host version with `devDependencies`, regenerate its lockfile inside `.github/ci/` with `npm install --package-lock-only --ignore-scripts`, and rerun the check. Keep these versions pinned.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). Pi Roam, Cua and OS dependencies are separate software under their respective terms. No VM, CLI or OS image is bundled.

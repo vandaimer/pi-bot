@@ -1,0 +1,10 @@
+{
+  "name": "pibot-host-checks",
+  "private": true,
+  "dependencies": {
+    "@earendil-works/pi-roam": "1.12.0",
+    "@types/node": "26.0.0",
+    "playwright-core": "1.65.1",
+    "typescript": "5.9.3"
+  }
+}
