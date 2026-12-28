@@ -1,13 +1,13 @@
 # PiBot Space
 
 > [!IMPORTANT]
-> **Development build.** Run Pi Roam and Cua under the same account. Linux is the test host; macOS is experimental; initial manual testing on a Mac succeeded, but the full release checklist remains open. Windows needs a different private consent store. This change is not in the v0.2.1 release.
+> **Public beta.** Run Pi Roam and Cua under the same account. Linux is the test host; macOS is experimental; initial manual testing on a Mac succeeded, but the full release checklist remains open. Windows needs a different private consent store.
 
 ![PiBot Space illustration: a Pi Roam chat alongside a local Ubuntu desktop](docs/images/cover.png)
 
 **Give your Pi Roam agent a local Ubuntu desktop.** Watch it use a browser, build a small web app and share a local preview. Take the mouse and keyboard when you need them, then hand control back.
 
-[Public beta · v0.2.1](https://github.com/vandaimer/pi-bot/releases/tag/v0.2.1) · [Install](#install-from-github) · [Requirements](#requirements) · [Security](SECURITY.md) · [Report a bug](https://github.com/vandaimer/pi-bot/issues/new) · [MIT](LICENSE)
+[Public beta · v0.2.2](https://github.com/vandaimer/pi-bot/releases/tag/v0.2.2) · [Install](#install-from-github) · [Requirements](#requirements) · [Security](SECURITY.md) · [Report a bug](https://github.com/vandaimer/pi-bot/issues/new) · [MIT](LICENSE)
 
 PiBot links **one private Pi Roam session to one existing Cua Space** with your explicit, persistent permission. It does not create VMs, isolate their network traffic or require a public tunnel. This beta is for a single owner. Real-world recovery and tool isolation are still being evaluated.
 
@@ -16,12 +16,12 @@ PiBot links **one private Pi Roam session to one existing Cua Space** with your 
 **Before you install:** use a dedicated OS account and a disposable Space without secrets or shared personal folders. Read the [requirements](#requirements) and [security boundaries](SECURITY.md). PiBot is not a host sandbox.
 
 1. In Pi Roam, open **Plugins → Add plugin**.
-2. Paste `https://github.com/vandaimer/pi-bot.git` into **Source** and select **Look up**.
-3. Review the source and permissions, verify **PiBot Space 0.2.1** and select **Install**.
+2. Paste `git:github.com/vandaimer/pi-bot@tags/v0.2.2` into **Source** and select **Look up**.
+3. Review the source and permissions, verify **PiBot Space 0.2.2** and select **Install**.
 4. Open **PiBot** from Home or Switch app. Choose the running Space. Review the persistent shell, desktop and preview grant, then select **Authorize and connect**. No session ID or restart is required.
 5. Confirm that only the owner can message the new session. Check for a live desktop, then try the prompt below. If a check fails, stop and see [Troubleshooting](#troubleshooting).
 
-The URL above tracks `main` and includes the latest discovery fixes. The original beta expects `~/.local/bin/cua-spaces` and may hide the setup guide when that file is missing. To pin that original build instead, use `git:github.com/vandaimer/pi-bot@tags/v0.2.1` as the source. A pinned tag does not receive branch updates.
+This pins the beta. To follow development on `main` instead, use `https://github.com/vandaimer/pi-bot.git` as the source. Check the [release notes](https://github.com/vandaimer/pi-bot/releases) before changing versions.
 
 Alternatively, clone the repository or extract the source ZIP into a permanent folder on the Pi server. Enter the full path of the folder containing `plugin.json` as the source in step 2. Keep the folder in place while the plugin is installed.
 
