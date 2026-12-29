@@ -25,7 +25,7 @@ test('strictly check the CLI response; never use an arbitrary URL',()=>{
  for(const patch of [{guest_port:3211},{name:'other'},{local_addr:'0.0.0.0:50000'},{local_addr:'127.0.0.1:50001'}])assert.equal(confirmed(JSON.stringify({...ok,...patch}),5173,50000,'local:demo'),false);
  assert.equal(confirmed('{',5173,50000,'local:demo'),false);
 });
-test('bound agent only; reuse, list, close, and fail closed on manual control',async t=>{
+test('bound agent only; reuse, list, close, and pause agent access on manual control',async t=>{
  const f=fixture();let state='enabled';const p=previews('owner',()=>({state}),f.start,async()=>true,()=>55001);t.after(p.dispose);
  assert.equal((await p.run('other',open)).state,'disabled');assert.equal((await p.run('owner',{action:'open'})).state,'unsupported_port');
  const first=await p.run('owner',open);assert.equal(first.links[0].url,'http://127.0.0.1:55001/');
@@ -33,7 +33,8 @@ test('bound agent only; reuse, list, close, and fail closed on manual control',a
  assert.equal((await p.run('other',list)).links.length,0);assert.deepEqual(f.stats,[1,0]);
  assert.equal((await p.run('owner',close)).state,'closed');assert.equal((await p.run('owner',close)).state,'not_open');
  await p.run('owner',open);state='stopped';assert.equal((await p.run('owner',list)).state,'manual_control');
- assert.deepEqual(f.stats,[2,2]);assert.equal((await p.run('owner',open)).state,'manual_control');
+ assert.deepEqual(f.stats,[2,1]);assert.equal((await p.run('owner',open)).state,'manual_control');
+ assert.equal((await p.run('owner',close)).state,'manual_control');
 });
 test('never issue a link for a failed or non-HTTP endpoint',async t=>{
  for(const ready of [true,false]){
@@ -43,8 +44,19 @@ test('never issue a link for a failed or non-HTTP endpoint',async t=>{
 });
 test('takeover during HTTP validation drops the link even if control returns',async t=>{
  const f=fixture(),hold=Promise.withResolvers<boolean>();const p=previews('a',status,f.start,()=>hold.promise);t.after(p.dispose);
- const promise=p.run('a',open);await Promise.resolve();assert.equal((await p.run('a',open)).state,'opening');p.revoke();hold.resolve(true);
+ const promise=p.run('a',open);await Promise.resolve();assert.equal((await p.run('a',open)).state,'opening');p.takeover();hold.resolve(true);
  assert.equal((await promise).state,'revoked');assert.deepEqual(f.stats,[1,1]);
+});
+test('a stale agent recheck cannot close a published tunnel across takeover and handback',async t=>{
+ t.mock.timers.enable({apis:['setInterval']});
+ const f=fixture(),hold=Promise.withResolvers<boolean>();let state='enabled',probes=0;
+ const p=previews('a',()=>({state}),f.start,async()=>++probes===1||hold.promise);t.after(p.dispose);
+ const first=await p.run('a',open),pending=p.run('a',open);
+ state='stopped';p.takeover();t.mock.timers.tick(3000);
+ assert.equal((await p.previewCards('a','list')).cards.length,1);
+ state='enabled';hold.resolve(false);
+ assert.equal((await pending).state,'revoked');
+ assert.deepEqual((await p.run('a',list)).links,first.links);assert.deepEqual(f.stats,[1,0]);
 });
 test('cap, expiry and plugin unload stop the owned children',async()=>{
  const f=fixture();const p=previews('a',status,f.start,async()=>true,undefined,50);

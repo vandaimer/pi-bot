@@ -74,7 +74,7 @@ test('lost consent and unsafe files fail closed; cleanup never follows links or 
  assert.ok(existsSync(metadata)&&existsSync(other));assert.equal(loaded.match(),false);
 });
 
-test('isolated fake CLI: close, takeover and binding removal shut real loopback sockets',t=>{
+test('isolated fake CLI: real loopback survives takeover but not close, offline or unlink',t=>{
  const {home,cliPath,bind}=fixture(t);
  bind();
  const script=`
@@ -102,7 +102,16 @@ test('isolated fake CLI: close, takeover and binding removal shut real loopback 
    const port=Number(new URL(opened.links[0].url).port);assert.equal(port,guest);
    assert.deepEqual((await app.ports.run(s,{action:'list'})).links,opened.links);
    if(cause==='close')assert.equal((await run('close')).state,'closed');
-   if(cause==='takeover')assert.equal(app.panel.access(s,'stop','').state,'stopped');
+   if(cause==='takeover'){
+    const manage=(action,id)=>app.previewCards(s,pin.generation,action,id,async()=>true);
+    const [card]=(await manage('list')).cards;
+    assert.equal(app.panel.access(s,'stop','').state,'stopped');
+    assert.equal((await run('close')).state,'manual_control');
+    assert.deepEqual((await manage('list')).cards,[card]);
+    assert.equal((await manage('open',card.id)).state,'ready');
+    assert.equal(await checkHttp(port,new AbortController().signal),true);
+    assert.equal((await manage('close',card.id)).state,'closed');
+   }
    if(cause==='offline'){writeFileSync(offline,'inactive');await pin.refresh(true)}
    if(cause==='revoke')unlinkSync(process.env.HOME+'/.local/share/pibot/space-v1/space-pin.json');
    const alive=()=>checkHttp(port,new AbortController().signal);
@@ -110,7 +119,7 @@ test('isolated fake CLI: close, takeover and binding removal shut real loopback 
    assert.equal(await alive(),false,cause);
    if(cause==='takeover'){
     app.panel.access(s,'enable',app.panel.access(s,'read','').nonce);
-    assert.ok(['closed','not_open'].includes((await run('close')).state));
+    assert.equal((await run('close')).state,'not_open');
    }
    if(cause==='offline'){assert.equal((await run('open')).state,'unavailable');unlinkSync(offline);await pin.refresh(true)}
    if(cause==='revoke')assert.equal((await run('open')).state,'unavailable');
