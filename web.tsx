@@ -1,7 +1,7 @@
 import {Panel} from './desktop-panel.tsx';
 import {SpacePicker} from './space-picker.tsx';
 import {pickerView} from './picker-view.ts';
-import {Agents,SpaceGuide} from './features-web.tsx';
+import {Agents,SpaceGuide,LoginPanel,ownerDestination} from './features-web.tsx';
 import {workspaceView} from './workspace-view.ts';
 import {inspectionFailure} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
@@ -13,7 +13,7 @@ import {appView,homePath,usePageSlot,CheckRow,plugin,TerminalIcon,useHeld,useWor
 import {SessionParts,sidePart} from '@earendil-works/pi-roam/v1/web/transcript';
 import {type CSSProperties,createContext,useCallback,useContext,useLayoutEffect,useEffect,useRef,useState} from 'react';
 import {switchesPage} from '@earendil-works/pi-roam/v1/web/harness';
-import {setup,PiBotApp,type LobbyState,names,Tools} from './contract.ts';
+import {privateAccess,setup,PiBotApp,type LobbyState,names,Tools} from './contract.ts';
 import {pibot} from './plugin.ts';
 const pane=plugin('pibot.space').sidePart<undefined>('desktop');
 const messages=pibot.messages({en:{app:'PiBot',title:'PiBot Space',tools:'PiBot',note:'Only the local Space bound to this session.',hidden:'PiBot disabled',status:'Status',screen:'Observe Space',act:'Execute in Space and forward local ports'}});
@@ -147,6 +147,7 @@ function Workspace(){
      <span className={styles.modeText}>{m.label}</span>
     </SegmentedControl.Item>)}
    </SegmentedControl.Root>}
+   {session&&info?.generation&&!confirm&&<PrivateAccess key={info.generation} session={session} generation={info.generation}/>}
    {info?.session&&!confirm&&<button className={styles.disconnect} onClick={()=>ask(true)} title="Remove the link and revoke access without deleting the VM">Unlink</button>}
   </header>
   {confirm?<div className={styles.start}><section className={styles.card}>
@@ -179,3 +180,19 @@ function Desktop({session}:{session:SessionId}){
  return me?.kind==='person'&&me.owner?<Panel key={session} session={session}/>:<p>Owner only.</p>;
 }
 const empty=[] as const;
+
+function PrivateAccess({session,generation}:{session:SessionId,generation:string}){
+ const hold=useHeld(privateAccess,{},empty),api=hold.kind==='ready'?hold.held:undefined;
+ const {run,pending}=useAction(api);
+ const local=()=>window.top===window&&['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+ if(!local()||!api)return null;
+ return <LoginPanel pending={pending} load={async()=>{
+  const reply=await run(ctx=>api.plain.list({session,generation},ctx));
+  return reply.kind==='done'?reply.value:undefined;
+ }} open={async({guest,expiresAt,id},visible)=>{
+  if(!local()||!visible())return false;
+  const reply=await run(ctx=>api.plain.issue({session,generation,id},ctx));
+  if(reply.kind!=='done'||!ownerDestination(reply.value,guest)||!(Date.parse(expiresAt)>Date.now())||!local()||!visible()||document.hidden)return false;
+  location.assign(reply.value);return true;
+ }}/>;
+}

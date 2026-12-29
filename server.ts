@@ -9,7 +9,8 @@ import {SessionWorkspace} from '@earendil-works/pi-roam/v1/sessions';
 import {onboarding} from './onboarding.ts';
 import {admitOwner,Things,makeWorkspace} from '@earendil-works/pi-roam/v1/server';
 import {serveToolSwitches} from '@earendil-works/pi-roam/v1/server/harness';
-import {setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
+import {candidates,issueLogin} from './features-server.ts';
+import {privateAccess,setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
 import {pibot} from './plugin.ts';
 import {execute,policy,spaceRef} from './adapter.ts';
 import {runtime} from './runtime.ts';
@@ -65,6 +66,23 @@ export default defineFacet(host=>{
   self.contribute(SessionRemoved,async session=>{wizard.sessionRemoved(session);sessions.removed(session)});
   self.onLive(async ctx=>{try{await untilAborted(ctx)}finally{disposed=true;app.dispose()}});
  });
+ function loginAccess(session:string,generation:string,ctx:Ctx<PiRoamPrincipal>){
+  const active=app,signal=ctx.abortSignal;
+  const valid=()=>!disposed&&active===app&&!signal?.aborted&&ctx.principal?.kind==='person'&&session===pin.session&&generation===pin.generation;
+  return {
+   async list(){
+    if(!valid()||await check(ctx)!=='live'||!valid())return [];
+    await pin.refresh(false);
+    return valid()?active.ports.ownerEntries(session):[];
+   },
+   run:(id:string)=>active.run(session,{kind:'act',command:'pi-roam login --link',seconds:10},signal,
+    ()=>valid()&&active.ports.ownerEntries(session).some(entry=>entry.id===id)),
+  };
+ }
+ host.serve(privateAccess,()=>({
+  list:({session,generation},ctx)=>candidates(loginAccess(session,generation,ctx)),
+  issue:({session,generation,id},ctx)=>issueLogin(loginAccess(session,generation,ctx),id,ctx.abortSignal)
+ }),{admit:admitOwner,untraced:true});
  host.serve(preview,(_params,_principal,{session})=>({forward:(args,ctx)=>app.forward(session,args,ctx.abortSignal)}),
   {admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
  host.serve(live,()=>({frame:async({session})=>{

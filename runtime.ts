@@ -19,10 +19,11 @@ export function runtime(pin:{session:string,match:()=>boolean,refresh?:(force:bo
  const show=ownerDesktop({session:pin.session,match});
  // Keep the original runtime across awaits. Never admit an old request to
  // a replacement binding or after a takeover, even a brief one.
- async function run(session:string,job:Job,signal?:AbortSignal){
+ async function run(session:string,job:Job,signal?:AbortSignal,stillCurrent?:()=>boolean){
   const same=agent.interval();
   if(session===pin.session)await pin.refresh?.(true);
-  if(disposed||signal?.aborted||!same())return empty('revoked');
+  // A preview can be replaced without rotating consent during refresh.
+  if(disposed||signal?.aborted||!same()||(stillCurrent&&!stillCurrent()))return empty('revoked');
   return agent.run(session,job,signal);
  }
  async function forward(session:string,op:Operation,signal?:AbortSignal){
