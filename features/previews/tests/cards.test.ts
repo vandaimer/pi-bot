@@ -31,7 +31,7 @@ test('previewCards only acts on live identities, not an expired or replaced port
  assert.deepEqual((await p.previewCards('bound','list')).cards,[]);
  assert.deepEqual(f.stats,[2,2]);
 });
-test('previewCards rechecks HTTP and rejects takeover during Open',async t=>{
+test('previewCards rechecks HTTP and rejects revocation during Open',async t=>{
  const f=fixture(),hold=Promise.withResolvers<boolean>();let probes=0;
  const p=previews('bound',status,f.start,async()=>++probes===1||hold.promise);t.after(p.dispose);
  await p.run('bound',open);

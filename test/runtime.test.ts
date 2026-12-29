@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {runtime} from '../runtime.ts';
 import {empty} from '../gate.ts';
 
-for(const cause of ['takeover','pin loss','unload'])test(`${cause} cancels an active command and revokes previews`,async t=>{
+for(const cause of ['takeover','pin loss','unload'])test(`${cause} cancels an active command; only takeover preserves published previews`,async t=>{
  t.mock.timers.enable({apis:['setInterval']});
  let valid=true, aborted=false, links=true, panelOpen=true;
  const app=runtime({session:'bound',match:()=>valid},async(_,signal)=>{
@@ -19,7 +19,7 @@ for(const cause of ['takeover','pin loss','unload'])test(`${cause} cancels an ac
   if(cause==='takeover')app.panel.access('bound','stop','');
   else if(cause==='unload')app.dispose();
   else{valid=false;t.mock.timers.tick(501)}
-  assert.ok(aborted&&!links);
+  assert.ok(aborted);assert.equal(links,cause==='takeover');
   assert.equal(panelOpen,cause==='takeover','keep the observation feed only on manual takeover');
   const result=await pending;
   assert.equal(result.stdout,'');assert.notEqual(result.state,'finished');
@@ -94,7 +94,7 @@ test('caller cancellation during the CLI probe prevents dispatch without revokin
  assert.equal((await app.run('bound',{kind:'act',command:'example'})).state,'finished');assert.equal(launches,1);
 });
 
-test('previewCards requires the live bound session and the same control interval',async t=>{
+test('previewCards requires the live bound session and fences mutations but not polling on handoff',async t=>{
  const ready=Promise.withResolvers<void>();
  const app=runtime({session:'bound',generation:'current',match:()=>true,refresh:()=>ready.promise},async()=>empty('finished'),undefined);
  t.after(app.dispose);
@@ -104,11 +104,12 @@ test('previewCards requires the live bound session and the same control interval
   assert.equal((await app.previewCards('other','current',action,undefined,async()=>assert.fail())).state,'unavailable');
   assert.equal((await app.previewCards('bound','current',action,undefined,async()=>false)).state,'unavailable');
  }
+ const poll=app.previewCards('bound','current','list',undefined,async()=>true);
  const pending=app.previewCards('bound','current','open',undefined,async()=>true);
  await Promise.resolve();
  const stop=app.panel.access('bound','stop','');app.panel.access('bound','enable',stop.nonce);
- ready.resolve();assert.equal((await pending).state,'unavailable');assert.equal(calls.mock.callCount(),0);
- assert.deepEqual(await app.previewCards('bound','current','list',undefined,async()=>true),{state:'listed',cards:[]});
+ ready.resolve();assert.equal((await pending).state,'unavailable');assert.equal(calls.mock.callCount(),1);
+ assert.deepEqual(await poll,{state:'listed',cards:[]});
 });
 
 for(const cause of ['cancel','dispose'])test(`previewCards refuses ${cause} during refresh`,async t=>{

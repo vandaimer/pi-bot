@@ -91,20 +91,26 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
   // Preserve the browser Host and Origin for strict loopback servers. No
   // silent fallback to a different port or rewriting of request headers.
   portNumber=(guest:number)=>guest,lifetime=ttl){
-  const active=new Map<number,Tunnel>();let closed=false;
-  function access(s:string){
+  const active=new Map<number,Tunnel>();let closed=false,controlEpoch=0;
+  function access(s:string,owner=false){
    if(!bound||s!==bound)return 'disabled';
    if(closed)return 'unavailable';
    let state='unavailable';
    try{state=status(s).state}catch{}
-   if(state!=='enabled')revoke();
-   else for(const t of active.values())if(Date.now()>=t.expires)drop(t);
-   return state==='stopped'?'manual_control':state;
+   if(state!=='enabled'&&state!=='stopped'){revoke();return state}
+   for(const t of active.values())if(Date.now()>=t.expires||(state==='stopped'&&!t.live))drop(t);
+   return state==='stopped'&&!owner?'manual_control':'enabled';
   }
   function drop(t:Tunnel){
    if(t.cancel.signal.aborted)return;
    // Reserve the slot until the child actually exits, even across a quick hand-back.
    t.dropped=true;t.live=false;clearTimeout(t.timer);t.cancel.abort();t.handle.stop();
+  }
+  // Only published tunnels belong to the owner. Invalidate agent rechecks
+  // even when control returns before the HTTP request completes.
+  function takeover(){
+   controlEpoch++;
+   for(const t of active.values())if(!t.live)drop(t);
   }
   function revoke(){for(const t of active.values())drop(t)}
   function dispose(){closed=true;revoke();clearInterval(watch)}
@@ -144,7 +150,7 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
   }
   async function run(s:string,{action,port}:Operation,signal?:AbortSignal,expected?:Tunnel):Promise<ForwardResult>{
    if(signal?.aborted)return result('revoked');
-   const state=access(s);if(state!=='enabled')return result(state);
+   const state=access(s,!!expected);if(state!=='enabled')return result(state);
    if(action==='list')return result('listed',[...active.values()].filter(t=>t.live).map(t=>t.link));
    if(port===undefined||!allowed(port))return result('unsupported_port');
    const old=active.get(port);
@@ -159,9 +165,10 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
     if(old.cancel.signal.aborted)return result('closing');
     if(!old.live)return result('opening');
     // Cancel just this recheck, not the shared link.
+    const epoch=controlEpoch;
     const check=signal?AbortSignal.any([signal,old.cancel.signal]):old.cancel.signal;
     const reply=await probe(old.local,check).catch(()=>false);
-    if(access(s)!=='enabled'||old.cancel.signal.aborted){drop(old);return result('revoked')}
+    if(access(s,!!expected)!=='enabled'||old.cancel.signal.aborted||(!expected&&epoch!==controlEpoch))return result('revoked');
     if(signal?.aborted)return result('revoked');
     if(!responded(reply,old.link)){drop(old);return result('http_unavailable')}
     return result('ready',[old.link]);
@@ -171,17 +178,17 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
   }
   function card({id,local,link:{guest,expiresAt,httpStatus}}:Tunnel){return {id,guest,local,expiresAt,...(httpStatus===undefined?{}:{httpStatus})}}
   async function previewCards(s:string,action:Operation['action'],id?:string,signal?:AbortSignal){
-   if(signal?.aborted||access(s)!=='enabled')return {state:'unavailable',cards:[]};
+   if(signal?.aborted||access(s,true)!=='enabled')return {state:'unavailable',cards:[]};
    const live=[...active.values()].filter(t=>t.live);
    if(action==='list')return {state:'listed',cards:live.map(card)};
    const t=live.find(item=>item.id===id);
    if(!t||(action!=='open'&&action!=='close'))return {state:'not_open',cards:[]};
    const {state}=await run(s,{action,port:t.link.guest},signal,t);
    if(action==='close')return {state,cards:[]};
-   if(state!=='ready'||signal?.aborted||access(s)!=='enabled'||!t.live)return {state:'unavailable',cards:[]};
+   if(state!=='ready'||signal?.aborted||access(s,true)!=='enabled'||!t.live)return {state:'unavailable',cards:[]};
    return {state,cards:[card(t)]};
   }
-  return {run,previewCards,revoke,dispose};
+  return {run,previewCards,takeover,revoke,dispose};
  }
  return {forwardPlan,confirmed,launch,previews};
 }

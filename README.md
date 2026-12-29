@@ -102,7 +102,7 @@ The left side uses Pi Roam’s native session frame, including its composer and 
 
 ## Owner controls
 
-Open PiBot Space in the bound session. Looking does not stop the agent. Take over to block new agent operations and request cancellation of active work and local previews. Wait until idle, then click the desktop to focus. The manual choice persists across reloads. Returning control explicitly restores access. The CLI snapshot fallback does not support input or clipboard.
+Open PiBot Space in the bound session. Looking does not stop the agent. Take over to block new agent operations and request cancellation of active agent work, including pending forwards. Existing previews stay available with their original expiry. Use **Stop forwarding** to close one while in manual control. Wait until idle, then click the desktop to focus. The manual choice persists across reloads. Returning control explicitly restores access. The CLI snapshot fallback does not support input or clipboard.
 
 **Text clipboard:** use the manual panel in a focused, secure browser context (localhost or HTTPS). Allow clipboard access only for a trusted Pi origin.
 

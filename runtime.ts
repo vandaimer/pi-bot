@@ -8,7 +8,10 @@ export function runtime(pin:{session:string,generation?:string,match:()=>boolean
  consent:Parameters<typeof gate>[3]){
  let disposed=false;
  const match=()=>!disposed&&pin.match();
- function revoke(reason:'stop'|'invalid'){ports.revoke();if(reason!=='stop')panel.revoke()}
+ function revoke(reason:'stop'|'invalid'){
+  if(reason==='stop')ports.takeover();
+  else{ports.revoke();panel.revoke()}
+ }
  const agent:ReturnType<typeof gate>=gate(pin.session,match,async(job,signal)=>{
   // Don't wait for the next tool call or the command timeout to notice revocation.
   const watch=setInterval(()=>agent.status(pin.session),500);watch.unref();
@@ -32,7 +35,8 @@ export function runtime(pin:{session:string,generation?:string,match:()=>boolean
   return ports.run(session,op,signal);
  }
  async function previewCards(session:string,generation:string,action:Operation['action'],id:string|undefined,live:()=>Promise<boolean>,signal?:AbortSignal){
-  const same=agent.interval(),denied={state:'unavailable',cards:[]};
+  // A read-only owner poll can cross a desktop handoff without hiding live cards.
+  const same=action==='list'?()=>true:agent.interval(),denied={state:'unavailable',cards:[]};
   if(disposed||!generation||generation!==pin.generation||!session||session!==pin.session||signal?.aborted||!await live())return denied;
   if(disposed||signal?.aborted||!same())return denied;
   await pin.refresh?.(action==='open');
