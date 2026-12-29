@@ -115,7 +115,7 @@ Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission de
 - `status` checks the binding without running a guest command. `screen` captures a PNG.
 - `act({browser:"https://example.org/"})` asks the guest desktop to open the URL using Cua. Verify a fresh screen; a successful request is not proof of page load.
 - `act({command:"pwd",seconds:30})` runs Bash over stdin in the guest. Default timeout 30 s, maximum 120 s; combined output cap 128 KiB. Check the exit code. Do not replay interrupted writes.
-- Start a disposable HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `preview-ports.ts`). Only use the loopback URL from a `ready` response. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
+- Start a disposable HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `preview-ports.ts`). Both sides must have the same port available. `ready` means HEAD / returned 2xx or 3xx, not that sign-in works. `auth_required` (401) and `head_unsupported` (405) include a local URL for a manual visit only. Other errors, including 403, do not publish a link. If the port is busy on the host, do not stop the other service: choose a different supported port for your own test app. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
 
 ## Troubleshooting
 
