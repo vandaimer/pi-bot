@@ -85,7 +85,7 @@ const names=new Map(Object.entries({
 }).map(([name,n])=>[n,'KEY_'+name.toUpperCase()]));
 for(let i=1;i<=12;i++)names.set(0xffbd+i,'KEY_F'+i);
 
-export function controls({call}){
+export function controls({call},wait=delay){
  let width=0,height=0,point={x:0,y:0};
  const keys=new Set(),buttons=new Set();
  async function frame(){
@@ -150,8 +150,10 @@ export function controls({call}){
    // MCP exposes no generation counter. Never export an unchanged selection.
    const before=await call('clipboard_get');if(!valid())return '';
    await call('hotkey',{keys:op==='t'?'ctrl+shift+c':'ctrl+c'});
-   for(let i=0;i<6&&valid();i++){
-    await delay(55);if(!valid())return '';
+   // Keep six reads and one shortcut, spacing later checks for slow apps.
+   for(const ms of [55,55,80,120,180,240]){
+    if(!valid())return '';
+    await wait(ms);if(!valid())return '';
     const after=await call('clipboard_get');
     if(after!==before){text=after;break}
    }

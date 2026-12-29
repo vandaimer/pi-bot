@@ -71,7 +71,7 @@ export function attach(el:HTMLElement,img:HTMLImageElement,call:(body:string)=>P
    }else{
     const value=await remote(shift?'copyTerminal':'copy','');
     if(!valid())return;
-    if(!value){notice('No new clipboard text detected. Get text from Space reads the current clipboard.','receive');return}
+    if(!value){notice('No change detected. For the same text, choose Get text from Space.','receive');return}
     if(!plainText(value))throw Error();
     await navigator.clipboard.writeText(value);
     if(valid())notice('Copied');

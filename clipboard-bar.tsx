@@ -21,6 +21,7 @@ export function ClipboardBar({remote}:{remote:Transfer}){
   if(current.current===task)current.current=null;
  }
  return <div className={`${styles.bar} ${styles.clip}`}>
+  <span>Terminal: Ctrl+Shift+C. To use the current VM clipboard:</span>
   <button onBlur={cancel} title="Replace the clipboard on this device with text copied in the Space" onClick={e=>void click(e,'read')}>Get text from Space</button>
   {notice&&<span role="status">{notice}</span>}
  </div>;
