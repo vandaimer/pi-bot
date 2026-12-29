@@ -9,7 +9,8 @@ import {SessionWorkspace} from '@earendil-works/pi-roam/v1/sessions';
 import {onboarding} from './onboarding.ts';
 import {admitOwner,Things,makeWorkspace} from '@earendil-works/pi-roam/v1/server';
 import {serveToolSwitches} from '@earendil-works/pi-roam/v1/server/harness';
-import {setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
+import {candidates,issueLogin} from './private-login.ts';
+import {privateAccess,setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
 import {pibot} from './plugin.ts';
 import {execute,policy,spaceRef} from './adapter.ts';
 import {runtime} from './runtime.ts';
@@ -65,6 +66,20 @@ export default defineFacet(host=>{
   self.contribute(SessionRemoved,async session=>{wizard.sessionRemoved(session);sessions.removed(session)});
   self.onLive(async ctx=>{try{await untilAborted(ctx)}finally{disposed=true;app.dispose()}});
  });
+ host.serve(privateAccess,()=>({
+  list:async({session,generation},ctx)=>{
+   const active=app;
+   if(disposed||ctx.principal?.kind!=='person'||session!==pin.session||generation!==pin.generation)return [];
+   const links=await candidates(active,session,ctx.abortSignal);
+   return active===app&&!disposed?links:[];
+  },
+  issue:async({session,generation,guest,expiresAt},ctx)=>{
+   const active=app;
+   if(disposed||ctx.principal?.kind!=='person'||session!==pin.session||generation!==pin.generation)return '';
+   const link=await issueLogin(active,session,guest,expiresAt,ctx.abortSignal);
+   return active===app&&!disposed?link:'';
+  }
+ }),{admit:admitOwner,untraced:true});
  host.serve(preview,(_params,_principal,{session})=>({forward:(args,ctx)=>app.forward(session,args,ctx.abortSignal)}),
   {admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
  host.serve(live,()=>({frame:async({session})=>{

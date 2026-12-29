@@ -23,3 +23,9 @@ Use a disposable, freshly provisioned guest and synthetic input only. These are 
 5. Review the exact release tree, license notices, dependency versions and packaging. Distribute only an approved clean source snapshot, never local bindings, private refs, tags, staged installation identities or the working `.git` directory.
 
 Report suspected exposure privately to the operator. Revoke first, stop affected services, rotate exposed credentials and share only redacted diagnostics.
+
+### Owner action: guest Pi Roam only
+
+In the local PiBot app, **Guest login** lists existing same-port previews, not verified identities. Use only a trusted disposable VM and a dedicated browser profile on the Pi server itself, not a remote loopback proxy. Cookies can cross ports. The guest must already run the default, non-proxied Pi Roam as the CLI user. If forwarding assigned a different port, choose another supported guest port and forward again. Taking manual control closes previews.
+
+**Create login & open** calls an owner-only, untraced RPC. It checks the public login page without credentials or redirects, runs the fixed guest command `pi-roam login --link` and accepts only Pi Roam 1.12's expected output for the selected loopback port. It can invalidate an earlier link even if opening fails. The link passes through the Pi server and owner browser in memory, not an agent tool, chat, clipboard or plugin storage. The browser may retain it. This is not isolation from the VM, browser extensions, local processes or PiBot's guest command access. A live tunnel and HTML response cannot authenticate a guest or prevent a listener changing before navigation. Never use host or production credentials. Closing the preview does not revoke a signed-in session.

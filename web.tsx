@@ -1,3 +1,4 @@
+import {PrivateAccess} from './private-access-panel.tsx';
 import {Panel} from './desktop-panel.tsx';
 import {SpacePicker} from './space-picker.tsx';
 import {pickerView} from './picker-view.ts';
@@ -147,6 +148,7 @@ function Workspace(){
      <span className={styles.modeText}>{m.label}</span>
     </SegmentedControl.Item>)}
    </SegmentedControl.Root>}
+   {session&&info?.generation&&!confirm&&<PrivateAccess key={info.generation} session={session} generation={info.generation}/>}
    {info?.session&&!confirm&&<button className={styles.disconnect} onClick={()=>ask(true)} title="Remove the link and revoke access without deleting the VM">Unlink</button>}
   </header>
   {confirm?<div className={styles.start}><section className={styles.card}>
