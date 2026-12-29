@@ -88,3 +88,13 @@ test('archiving blocks private listing, issuance and delivery during a request',
  app.run=async()=>{active=false;return reply};
  assert.equal(await request(),'');assert.equal(active,false);
 });
+
+test('a forbidden HEAD / does not exclude a live preview from owner sign-in',async()=>{
+ const {app,entry,issue,calls}=fixture();
+ Object.assign(entry,{httpStatus:403});
+ assert.deepEqual(await candidates(app,'one',live),[entry]);
+ assert.equal(calls.length,0);
+ // The separate sign-in page preflight succeeds in this fixture.
+ assert.equal(await issue(),url);
+ assert.equal(calls.length,1);
+});
