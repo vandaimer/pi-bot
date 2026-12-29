@@ -24,3 +24,15 @@ test('discovery and port errors advertise the same policy without suggesting blo
  assert.match(previewGuidance.direction('guest'),/tools\.guest\.act/);
  assert.match(forwardHint('http_unavailable','open',22)!,/127\.0\.0\.1:PORT\//);
 });
+
+test('only matching allowed ports extend the legacy ephemeral plan',()=>{
+ const {forwardPlan}=previewServer({spaceRef:'local:demo',cliPath:''});
+ assert.equal(forwardPlan(8000,8000).at(-1),'8000:8000');
+ for(const [guest,local] of [[8000,5173],[22,22],[8765,8765],[8000,0]]){
+  assert.throws(()=>forwardPlan(guest,local));
+ }
+ assert.match(forwardHint('port_in_use','open',8000)!,/same free port.*Never stop host/);
+ assert.match(forwardHint('ready','open',8000,403)!,/Forwarding is active.*403.*separately requested sign-in link/);
+ for(const code of [401,405,502])assert.match(forwardHint('ready','open',8000,code)!,/Share the local URL/);
+ assert.equal(forwardHint('ready','open',8000,200),undefined);
+});
