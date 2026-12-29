@@ -88,16 +88,18 @@ test('worker registers only main-agent Space tools',async t=>{
    assert.match(prompt,/launcher .*does not confirm the goal.*fresh screen.*remains unconfirmed/);
   }
  });
- await t.test('both linked prompts scope login links to an explicitly requested guest preview',async()=>{
+ await t.test('both linked prompts allow requested dashboard previews without handling credentials',async()=>{
   record.state='enabled';
   for(const prompt of [await render({}),record.settings.instructions]){
    assert.match(prompt,/admin dashboards of disposable guest apps/);
-   assert.match(prompt,/Only if the person explicitly requests a sign-in link.*single-use/);
-   assert.match(prompt,/loopback origin and guest port.*ready origin.*fragment/);
-   assert.match(prompt,/Never share raw tokens.*host credentials/);
-   assert.doesNotMatch(prompt,/No credentials\.|non-sensitive guest sites only/);
+   assert.match(prompt,/access a guest HTTP app from outside the VM.*forward it directly/);
+   assert.match(prompt,/Otherwise ask before forwarding/);
+   assert.match(prompt,/Keep app authentication enabled/);
+   assert.match(prompt,/bare loopback URL from a ready result/);
+   assert.match(prompt,/Never request, generate, read or share sign-in links, tokens or passwords/);
+   assert.doesNotMatch(prompt,/login --link|non-sensitive guest sites only/);
   }
-  assert.match(record.tools[2].description,/admin dashboards.*only on explicit request/);
+  assert.match(record.tools[2].description,/admin dashboards.*never send login tokens/);
  });
  await t.test('both preview instructions distinguish IPv4 HTTP from an IPv6-only localhost listener',async()=>{
   record.state='enabled';

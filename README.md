@@ -73,13 +73,13 @@ For a local app preview, ask PiBot to start the app and give you a link. It shou
 
 > Create a small checklist app with sample data, open it in the browser and give me a local preview link.
 
-A request for a link tells the agent to use the local PiBot preview directly. Otherwise it should ask before forwarding. This is conversational guidance, not a confirmation dialog. No Radius account or public URL is needed. Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
+A request for a link or local access outside the VM tells the agent to use the local PiBot preview directly. Otherwise it should ask before forwarding. This is conversational guidance, not a confirmation dialog. No Radius account or public URL is needed. Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
 
 For a disposable guest app, you can also request an authenticated dashboard. For example:
 
-> Start a new Pi Roam in the VM on a free supported port, forward it locally and send me its one-time sign-in link here.
+> Open a local preview of the authenticated dashboard running on port 8000 in my VM.
 
-A preview request alone does not request a sign-in token. Only ask for a one-time link in a private chat: the conversation, model and browser history may retain it. Anyone with the unused link can sign in until it expires. Keep authentication enabled and use a separate browser profile. Closing a preview does not revoke a login.
+Keep app authentication enabled and sign in privately. Do not send tokens or login links through chat. A preview is not a verified login: some apps reject forwarded ports. Use a separate browser profile. Closing a preview does not revoke a login.
 
 ## Optional operator checks
 
