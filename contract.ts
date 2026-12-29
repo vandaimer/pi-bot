@@ -33,7 +33,7 @@ export {PreviewRequest,PreviewResponse};
 export const Act=obj({browser:opt(browserAddress),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
 export const ActResult=obj({state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
 export const preview=pibot.remote('space-preview',{
- version:1,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
+ version:2,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
  methods:{forward:method(PreviewRequest,PreviewResponse)}
 });
 export const PiBotApp=pibot.app('computer');

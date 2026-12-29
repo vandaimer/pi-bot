@@ -59,3 +59,5 @@ Without the menu, the workspace header still shows the linked computer and its c
 ### HTTP previews
 
 `features/previews/` owns the preview schemas, worker instructions, allowed ports and server lifecycle. The worker and server share `ports.ts`, never Node networking code. `forward.ts` supplies the live adapter to the server factory so importing the feature does not cache a Space name. Core still owns session checks, cancellation and revocation. This is not a removal switch: removing previews would require a coordinated change to permissions, guidance, handlers and the wire contract.
+
+The `space-preview` RPC is version 2: links may carry the last HTTP status. A 403 indicates an HTTP response, not a tunnel failure. Update the worker and server together rather than assuming an older strict reader accepts the new field.
