@@ -56,7 +56,7 @@ try{
    return {state:'finished',exitCode:0,stdout:pi('login','--link'),stderr:''};
   },
  };
- const login=new URL(await issueLogin(app,'test',port,entry.expiresAt));
+ const login=new URL(await issueLogin(app,'test',port,entry.expiresAt,async()=>true));
  if(login.origin!==`http://${back}:${port}`)throw Error();
  // Test harness only: route localhost through the second loopback listener.
  login.hostname='localhost';

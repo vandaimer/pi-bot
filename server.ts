@@ -70,13 +70,13 @@ export default defineFacet(host=>{
   list:async({session,generation},ctx)=>{
    const active=app;
    if(disposed||ctx.principal?.kind!=='person'||session!==pin.session||generation!==pin.generation)return [];
-   const links=await candidates(active,session,ctx.abortSignal);
+   const links=await candidates(active,session,async()=>await check(ctx)==='live',ctx.abortSignal);
    return active===app&&!disposed?links:[];
   },
   issue:async({session,generation,guest,expiresAt},ctx)=>{
    const active=app;
    if(disposed||ctx.principal?.kind!=='person'||session!==pin.session||generation!==pin.generation)return '';
-   const link=await issueLogin(active,session,guest,expiresAt,ctx.abortSignal);
+   const link=await issueLogin(active,session,guest,expiresAt,async()=>await check(ctx)==='live',ctx.abortSignal);
    return active===app&&!disposed?link:'';
   }
  }),{admit:admitOwner,untraced:true});

@@ -5,9 +5,11 @@ import {ownerDestination} from './private-access.ts';
 
 type App=Pick<ReturnType<typeof runtime>,'forward'|'run'>;
 // Use only existing same-port tunnels. Never start, retarget or extend one.
-export async function candidates(app:App,session:string,signal?:AbortSignal){
+type Live=()=>Promise<boolean>;
+export async function candidates(app:App,session:string,live:Live,signal?:AbortSignal){
+ if(!await live()||signal?.aborted)return [];
  const result=await app.forward(session,{action:'list'},signal);
- if(signal?.aborted||result.state!=='listed')return [];
+ if(result.state!=='listed'||!await live()||signal?.aborted)return [];
  return result.links.filter(({guest,url,expiresAt})=>allowed(guest)&&url===`http://127.0.0.1:${guest}/`&&Date.parse(expiresAt)>Date.now()+15000);
 }
 
@@ -28,11 +30,11 @@ export function loginPage(port:number,signal?:AbortSignal){
 
 // A fresh link goes only to the owner's untraced RPC. The shared execution
 // gate serializes with agent work and interrupts execution on takeover.
-export async function issueLogin(app:App,session:string,guest:number,expiresAt:string,signal?:AbortSignal,probe=loginPage){
+export async function issueLogin(app:App,session:string,guest:number,expiresAt:string,live:Live,signal?:AbortSignal,probe=loginPage){
  try{
   const selected=(links:Entry[])=>links.find(link=>link.guest===guest&&link.expiresAt===expiresAt);
-  const before=selected(await candidates(app,session,signal));
-  if(!before||!await probe(guest,signal)||selected(await candidates(app,session,signal))!==before)return '';
+  const before=selected(await candidates(app,session,live,signal));
+  if(!before||!await probe(guest,signal)||selected(await candidates(app,session,live,signal))!==before)return '';
   const reply=await app.run(session,{kind:'act',command:'pi-roam login --link',seconds:10},signal);
   if(reply.state!=='finished'||reply.exitCode!==0||reply.stderr||signal?.aborted)return '';
   const lines=reply.stdout.split(/\r?\n/);
@@ -41,6 +43,6 @@ export async function issueLogin(app:App,session:string,guest:number,expiresAt:s
   if(!ownerDestination(url,guest))return '';
   // The runtime's list returns its live entry objects; a replacement tunnel
   // never qualifies, even on the same port within the same millisecond.
-  return selected(await candidates(app,session,signal))===before?url:'';
+  return selected(await candidates(app,session,live,signal))===before?url:'';
  }catch{return ''}
 }
