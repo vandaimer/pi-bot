@@ -75,6 +75,12 @@ For a local app preview, ask PiBot to start the app and give you a link. It shou
 
 A request for a link tells the agent to use the local PiBot preview directly. Otherwise it should ask before forwarding. This is conversational guidance, not a confirmation dialog. No Radius account or public URL is needed. Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
 
+For a disposable guest app, you can also request an authenticated dashboard. For example:
+
+> Start a new Pi Roam in the VM on a free supported port, forward it locally and send me its one-time sign-in link here.
+
+A preview request alone does not request a sign-in token. Only ask for a one-time link in a private chat: the conversation, model and browser history may retain it. Anyone with the unused link can sign in until it expires. Keep authentication enabled and use a separate browser profile. Closing a preview does not revoke a login.
+
 ## Optional operator checks
 
 From the reviewed source folder on the Pi server, run `node --test --test-timeout=5000 test/*.test.ts` and `pi-roam plugin check .` before installation. `node scripts/setup.ts doctor local:NAME` checks prerequisites using Cua without executing a guest command. Replace NAME with the local Space name. This is a support tool, not a required setup step.
@@ -109,7 +115,7 @@ Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission de
 - `status` checks the binding without running a guest command. `screen` captures a PNG.
 - `act({browser:"https://example.org/"})` asks the guest desktop to open the URL using Cua. Verify a fresh screen; a successful request is not proof of page load.
 - `act({command:"pwd",seconds:30})` runs Bash over stdin in the guest. Default timeout 30 s, maximum 120 s; combined output cap 128 KiB. Check the exit code. Do not replay interrupted writes.
-- Start a non-sensitive HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `preview-ports.ts`). Only use the loopback URL from a `ready` response. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
+- Start a disposable HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `preview-ports.ts`). Only use the loopback URL from a `ready` response. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
 
 ## Troubleshooting
 

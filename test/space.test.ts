@@ -88,6 +88,17 @@ test('worker registers only main-agent Space tools',async t=>{
    assert.match(prompt,/launcher .*does not confirm the goal.*fresh screen.*remains unconfirmed/);
   }
  });
+ await t.test('both linked prompts scope login links to an explicitly requested guest preview',async()=>{
+  record.state='enabled';
+  for(const prompt of [await render({}),record.settings.instructions]){
+   assert.match(prompt,/admin dashboards of disposable guest apps/);
+   assert.match(prompt,/Only if the person explicitly requests a sign-in link.*single-use/);
+   assert.match(prompt,/loopback origin and guest port.*ready origin.*fragment/);
+   assert.match(prompt,/Never share raw tokens.*host credentials/);
+   assert.doesNotMatch(prompt,/No credentials\.|non-sensitive guest sites only/);
+  }
+  assert.match(record.tools[2].description,/admin dashboards.*only on explicit request/);
+ });
  await t.test('both preview instructions distinguish IPv4 HTTP from an IPv6-only localhost listener',async()=>{
   record.state='enabled';
   for(const prompt of [await render({}),record.settings.instructions]){
