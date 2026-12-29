@@ -8,7 +8,7 @@ import {allowed} from './ports.ts';
 export {allowed};
 const host='127.0.0.1';
 export const ttl=60*60*1000;
-export type Entry={guest:number,url:string,expiresAt:string};
+export type Entry={guest:number,url:string,expiresAt:string,httpStatus?:number};
 export type Operation={action:'open'|'list'|'close',port?:number};
 export type ForwardResult={state:string,links:Entry[]};
 export type Handle={readonly busy?:boolean,ready:Promise<boolean>,stop:()=>void,ended:Promise<void>};
@@ -22,22 +22,16 @@ function headStatus(local:number,signal:AbortSignal){
   req.once('close',()=>{clearTimeout(timer);resolve(0)});req.once('error',()=>resolve(0));req.end();
  });
 }
-// Keep the boolean helper and injectable probes compatible. Only report status
-// codes, never headers, reason phrases or response bodies from the guest.
-function probeState(reply:number|boolean){
- if(typeof reply==='boolean')return reply?'ready':'http_unavailable';
- if(reply>=200&&reply<400)return 'ready';
- if(reply===401)return 'auth_required';
- if(reply===405)return 'head_unsupported';
- return reply>=400&&reply<600?`http_${reply}`:'http_unavailable';
-}
-// A manual visit is possible in these two cases, but HEAD cannot verify
-// access. Never try GET or credentials on the user's behalf.
-function canVisit(state:string){
- return state==='ready'||state==='auth_required'||state==='head_unsupported';
+// A final HTTP response establishes reachability, not application access.
+// Keep the entry identity stable across rechecks for owner actions.
+function responded(reply:number|boolean,link?:Entry){
+ if(typeof reply==='boolean')return reply;
+ if(!Number.isInteger(reply)||reply<200||reply>599)return false;
+ if(link)link.httpStatus=reply;
+ return true;
 }
 export async function checkHttp(local:number,signal:AbortSignal){
- return probeState(await headStatus(local,signal))==='ready';
+ return responded(await headStatus(local,signal));
 }
 type Tunnel={handle:Handle,dropped:boolean,local:number,link:Entry,cancel:AbortController,expires:number,live:boolean,timer:ReturnType<typeof setTimeout>};
 
@@ -138,10 +132,9 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
     }
     for(let i=0;i<3;i++){
      if(access(s)!=='enabled'||t.cancel.signal.aborted)return result('revoked');
-     const state=probeState(await wait(probe(local,t.cancel.signal)));
+     const reply=await wait(probe(local,t.cancel.signal));
      if(access(s)!=='enabled'||t.cancel.signal.aborted)return result('revoked');
-     if(canVisit(state)){t.live=true;return result(state,[link])}
-     if(state!=='http_unavailable')return result(state);
+     if(responded(reply,link)){t.live=true;return result('ready',[link])}
      if(i<2)await delay(200,undefined,{signal:t.cancel.signal});
     }
     return result('http_unavailable');
@@ -164,11 +157,11 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
     if(!old.live)return result('opening');
     // Cancel just this recheck, not the shared link.
     const check=signal?AbortSignal.any([signal,old.cancel.signal]):old.cancel.signal;
-    const state=probeState(await probe(old.local,check).catch(()=>false));
+    const reply=await probe(old.local,check).catch(()=>false);
     if(access(s)!=='enabled'||old.cancel.signal.aborted){drop(old);return result('revoked')}
     if(signal?.aborted)return result('revoked');
-    if(!canVisit(state)){drop(old);return result(state)}
-    return result(state,[old.link]);
+    if(!responded(reply,old.link)){drop(old);return result('http_unavailable')}
+    return result('ready',[old.link]);
    }
    if(active.size>=3)return result('limit');
    try{return await open(s,port,signal)}catch{return result('forward_failed')}
