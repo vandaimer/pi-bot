@@ -6,7 +6,7 @@ import {ownerDestination} from './destination.ts';
 // Core supplies a scoped view, not a session handle or the runtime.
 type Access={
  list:()=>Promise<(Entry&{id:string})[]>;
- run:()=>Promise<{state:string,exitCode:number,stdout:string,stderr:string}>;
+ run:(id:string)=>Promise<{state:string,exitCode:number,stdout:string,stderr:string}>;
 };
 export async function candidates(access:Access){
  return (await access.list()).filter(({guest,url,expiresAt})=>allowed(guest)&&url===`http://127.0.0.1:${guest}/`&&Date.parse(expiresAt)>Date.now()+15000)
@@ -36,7 +36,7 @@ export async function issueLogin(access:Access,id:string,signal?:AbortSignal,pro
   const before=await selected();
   if(!before||!await probe(before.guest,signal)||!await selected()||signal?.aborted)return '';
   const guest=before.guest;
-  const reply=await access.run();
+  const reply=await access.run(id);
   if(reply.state!=='finished'||reply.exitCode!==0||reply.stderr||signal?.aborted)return '';
   const lines=reply.stdout.split(/\r?\n/);
   if(lines.length!==3||lines[2]!==''||lines[1]!=='It works once, for 10 minutes. `pi-roam login` makes a new one.'||!lines[0]?.startsWith('Open '))return '';

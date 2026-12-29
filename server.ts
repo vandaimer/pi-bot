@@ -75,7 +75,8 @@ export default defineFacet(host=>{
     await pin.refresh(false);
     return valid()?active.ports.ownerEntries(session):[];
    },
-   run:()=>active.run(session,{kind:'act',command:'pi-roam login --link',seconds:10},signal),
+   run:(id:string)=>active.run(session,{kind:'act',command:'pi-roam login --link',seconds:10},signal,
+    ()=>valid()&&active.ports.ownerEntries(session).some(entry=>entry.id===id)),
   };
  }
  host.serve(privateAccess,()=>({
