@@ -7,8 +7,13 @@ export function previewHint(action:string){
 }
 export function forwardHint(state:string,action:string,port?:number){
  if(state==='unsupported_port')return previewHint(action);
- if(state==='http_unavailable')return `The tunnel opened but HEAD / did not return HTTP 200–499 in time. In a separate act command verify a persistent listener on this same guest port and HEAD http://127.0.0.1:${port!==undefined&&allowed(port)?port:'PORT'}/ (no redirects, bypass proxies). A localhost check may reach IPv6 ::1 only. Check the bind address and process lifetime. For a new Python server use --bind 127.0.0.1. Do not cycle ports. If guest IPv4 HTTP works, report its status separately from the failed preview; do not assume the server is down.`;
- if(state==='forward_failed')return 'PiBot could not establish the preview. Check status and the guest HTTP server. Do not open a public tunnel.';
+ if(state==='auth_required')return 'HEAD / returned HTTP 401. The local URL is for manual sign-in only. Access is not verified. Never request credentials in chat.';
+ if(state==='head_unsupported')return 'HEAD / returned HTTP 405. The local URL is available for a manual visit, but the page is unverified. Do not claim success or retry with credentials.';
+ if(state==='port_in_use')return 'The preview port appears busy on the Pi server. PiBot requires the same free port on both sides. Never stop host processes. Only move your own disposable guest app to another allowed port, verify guest IPv4 HTTP there, then forward that same port.';
+ const code=/^http_([45]\d{2})$/.exec(state)?.[1];
+ const refusal=code==='403'?' The app may reject the Host or origin. Never bypass these checks or disable authentication.':'';
+ if(code||state==='http_unavailable')return `The tunnel opened but HEAD / ${code?`returned HTTP ${code}`:'did not return HTTP 200–399 in time'}.${refusal} In a separate act command verify a persistent listener on this same guest port and HEAD http://127.0.0.1:${port!==undefined&&allowed(port)?port:'PORT'}/ (no redirects, bypass proxies). A localhost check may reach IPv6 ::1 only. Check the bind address and process lifetime. For a new Python server use --bind 127.0.0.1. Do not cycle ports. If guest IPv4 HTTP works, report its status separately from the failed preview; do not assume the server is down.`;
+ if(state==='forward_failed')return 'PiBot could not establish the preview. Check status and the guest HTTP server. The same port must also be free on the Pi server. Do not open a public tunnel.';
  if(state==='limit')return 'List previews. Close an unneeded preview only with permission.';
  return undefined;
 }
