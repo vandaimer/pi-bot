@@ -89,14 +89,17 @@ test('isolated fake CLI: close, takeover and binding removal shut real loopback 
  const pin=policy(),s=pin.session;await pin.refresh();
  assert.equal(s,'${session}');
  const app=runtime(pin,execute,choice());
- const run=action=>app.ports.run(s,{action,port:5173});
+ let guest=5173;
+ const run=action=>app.ports.run(s,{action,port:guest});
  try{
   for(const cause of ['close','takeover','offline','revoke']){
    // The socket can close just before the child exit notification arrives.
    let opened=await run('open');
+   // A local dev server may already own the fixture port. Never contact it.
+   while(opened.state==='port_in_use'&&guest<5183){guest++;opened=await run('open')}
    for(let i=0;i<20&&opened.state==='closing';i++){await delay(20);opened=await run('open')}
    assert.equal(opened.state,'ready');
-   const port=Number(new URL(opened.links[0].url).port);
+   const port=Number(new URL(opened.links[0].url).port);assert.equal(port,guest);
    assert.deepEqual((await app.ports.run(s,{action:'list'})).links,opened.links);
    if(cause==='close')assert.equal((await run('close')).state,'closed');
    if(cause==='takeover')assert.equal(app.panel.access(s,'stop','').state,'stopped');
@@ -381,4 +384,19 @@ test('exec probes the selected CLI, sends scripts once over supported stdin, and
   if(flag){assert.equal(readFileSync(marker,'utf8'),flag+':pwd\n');unlinkSync(marker)}
   else{assert.ok(!existsSync(marker));assert.match(run(1,'doctor'),/FAIL: Cua sb exec/)}
  }
+});
+
+test('a rejected CLI bind does not probe the host, retry another port or return stderr',t=>{
+ const {home,bind,cliPath}=fixture(t);bind();
+ writeFileSync(cliPath,cli.replace("if(cmd==='port-forward'){",`if(cmd==='port-forward'){
+  if(process.argv.at(-1)!=='5173:5173')process.exit(2);
+  console.error('private details: EADDRINUSE');process.exit(1);`));
+ const script=`import assert from 'node:assert/strict';
+ import {policy} from './adapter.ts';import {previews} from './forward.ts';
+ const pin=policy();const p=previews(pin.session,()=>({state:'enabled'}),undefined,async()=>assert.fail('unexpected probe'));
+ try{assert.deepEqual(await p.run(pin.session,{action:'open',port:5173},new AbortController().signal),{state:'port_in_use',links:[]})}
+ finally{p.dispose()}`;
+ const result=spawnSync(process.execPath,['--input-type=module','-e',script],{
+  cwd:new URL('../',import.meta.url),env:{HOME:home},encoding:'utf8',timeout:4000});
+ assert.equal(result.status,0,result.stderr);assert.equal(result.stderr,'');
 });

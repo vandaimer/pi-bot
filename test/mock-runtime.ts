@@ -10,7 +10,7 @@ if(cmd==='exec'&&arg==='--help'){console.log('  -i, --stdin\\n      --cwd <CWD>'
 if(cmd==='port-forward'){
  const [guest_port,port]=process.argv.at(-1).split(':').map(Number);
  const host='127.0.0.1';
- if(json!=='local:demo'||guest_port!==5173)process.exit(2);
+ if(json!=='local:demo'||!Number.isInteger(guest_port)||guest_port<5173||guest_port>5183)process.exit(2);
  require('node:http').createServer((req,res)=>res.end('demo')).listen(port,host,()=>{
   console.log(JSON.stringify({name:'local:demo',guest_port,local_addr:host+':'+port}));
  });

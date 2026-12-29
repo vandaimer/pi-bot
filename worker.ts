@@ -136,7 +136,7 @@ export default defineFacet((_host, self) => {
                 await chord(async (ctx) => (await ctx.get(preview, {})).forward(args, ctx), context),
               );
               const hint =
-                (await interruption(result.state)) ?? forwardHint(result.state, args.action, args.port);
+                (await interruption(result.state)) ?? forwardHint(result.state, args.action, args.port, result.links?.[0]?.httpStatus);
               return hint ? { ...result, hint } : result;
             },
           }),
