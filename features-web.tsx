@@ -14,3 +14,7 @@ const slots:Slots={
 };
 const hidden=()=>null;
 export const {Agents=hidden,SpaceGuide=hidden}=slots;
+
+// Bound owner controls are not removable display slots. No RPC client enters the view.
+export {LoginPanel} from './features/previews/login-panel.tsx';
+export {ownerDestination} from './features/previews/destination.ts';

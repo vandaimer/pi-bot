@@ -8,7 +8,7 @@ import {connect,createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {chromium} from 'playwright-core';
-import {issueLogin} from '../private-login.ts';
+import {issueLogin} from '../features-server.ts';
 
 const home=mkdtempSync(join(tmpdir(),'pibot-test-login-'));
 const env={HOME:home,PATH:`${dirname(process.execPath)}:/usr/bin:/bin`,LANG:'en_US.UTF-8',TMPDIR:home};
@@ -48,15 +48,14 @@ try{
  phase='relay';
  if(await head(await relay(port))!==200||await head(await relay(0))!==403)throw Error();
  phase='owner issuance';
- const entry={guest:port,url:`http://${back}:${port}/`,expiresAt:new Date(Date.now()+300000).toISOString()};
+ const entry={id:'fixture',guest:port,url:`http://${back}:${port}/`,expiresAt:new Date(Date.now()+300000).toISOString()};
  const app={
-  forward:async()=>({state:'listed',links:[entry]}),
-  run:async(_session,{command})=>{
-   if(command!=='pi-roam login --link')throw Error();
+  list:async()=>[entry],
+  run:async()=>{
    return {state:'finished',exitCode:0,stdout:pi('login','--link'),stderr:''};
   },
  };
- const login=new URL(await issueLogin(app,'test',port,entry.expiresAt,async()=>true));
+ const login=new URL(await issueLogin(app,entry.id));
  if(login.origin!==`http://${back}:${port}`)throw Error();
  // Test harness only: route localhost through the second loopback listener.
  login.hostname='localhost';

@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {request} from 'node:http';
 import {spawn} from 'node:child_process';
 import {homedir} from 'node:os';
@@ -33,7 +34,7 @@ function responded(reply:number|boolean,link?:Entry){
 export async function checkHttp(local:number,signal:AbortSignal){
  return responded(await headStatus(local,signal));
 }
-type Tunnel={handle:Handle,dropped:boolean,local:number,link:Entry,cancel:AbortController,expires:number,live:boolean,timer:ReturnType<typeof setTimeout>};
+type Tunnel={id:string,handle:Handle,dropped:boolean,local:number,link:Entry,cancel:AbortController,expires:number,live:boolean,timer:ReturnType<typeof setTimeout>};
 
 // Read live adapter values at use time, not when this module is loaded.
 export function previewServer(target:{readonly cliPath:string,readonly spaceRef:string}){
@@ -113,7 +114,7 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
    const local=portNumber(guest),expires=Date.now()+lifetime;
    const handle=start(guest,local);
    const link={guest,url:`http://${host}:${local}/`,expiresAt:new Date(expires).toISOString()};
-   const t:Tunnel={handle,dropped:false,local,link,expires,cancel:new AbortController(),live:false,timer:setTimeout(()=>drop(t),lifetime)};
+   const t:Tunnel={id:randomUUID(),handle,dropped:false,local,link,expires,cancel:new AbortController(),live:false,timer:setTimeout(()=>drop(t),lifetime)};
    t.timer.unref();active.set(guest,t);
    void handle.ended.then(()=>{
     active.delete(guest);clearTimeout(t.timer);t.live=false;t.cancel.abort();
@@ -166,7 +167,11 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
    if(active.size>=3)return result('limit');
    try{return await open(s,port,signal)}catch{return result('forward_failed')}
   }
-  return {run,revoke,dispose};
+  function ownerEntries(s:string){
+   if(access(s)!=='enabled')return [];
+   return [...active.values()].filter(t=>t.live).map(({id,link})=>({id,...link}));
+  }
+  return {run,ownerEntries,revoke,dispose};
  }
  return {forwardPlan,confirmed,launch,previews};
 }

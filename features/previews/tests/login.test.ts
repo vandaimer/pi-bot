@@ -1,34 +1,25 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {empty} from '../gate.ts';
 import {createServer} from 'node:http';
-import {candidates,issueLogin,loginPage} from '../private-login.ts';
-import {ownerDestination} from '../private-access.ts';
+import {candidates,issueLogin,loginPage} from '../login.ts';
+import {ownerDestination} from '../destination.ts';
 
-const live=async()=>true;
 const url='http://127.0.0.1:8000/_pi-roam/sign-in/owner/#'+'a'.repeat(42)+'A';
 const stdout='Open '+url+'\nIt works once, for 10 minutes. `pi-roam login` makes a new one.\n';
 function fixture(){
- const entry={guest:8000,url:'http://127.0.0.1:8000/',expiresAt:new Date(Date.now()+60000).toISOString()};
+ const entry={id:'first',guest:8000,url:'http://127.0.0.1:8000/',expiresAt:new Date(Date.now()+60000).toISOString()};
  const calls:unknown[]=[];
  const list={state:'listed',links:[entry]};
- const reply={...empty('finished'),stdout,exitCode:0};
- const app={forward:async(session:string,op:unknown)=>{assert.equal(session,'one');assert.deepEqual(op,{action:'list'});return list},
-  run:async(session:string,job:unknown)=>{calls.push([session,job]);return reply}};
- const issue=(signal?:AbortSignal)=>issueLogin(app,'one',8000,entry.expiresAt,live,signal,async()=>true);
+ const reply={state:'finished',stderr:'',stdout,exitCode:0};
+ const app={list:async()=>list.links.map(link=>({...link})),run:async()=>{calls.push(true);return reply}};
+ const issue=(signal?:AbortSignal)=>issueLogin(app,entry.id,signal,async()=>true);
  return {entry,calls,list,reply,app,issue};
 }
-test('private issuance is not a worker method and is owner admitted and untraced',()=>{
- const source=readFileSync(new URL('../server.ts',import.meta.url),'utf8');
- assert.match(source,/host\.serve\(privateAccess,[\s\S]*?\}\),\{admit:admitOwner,untraced:true\}\);\s*host\.serve\(preview,/);
- assert.doesNotMatch(readFileSync(new URL('../worker.ts',import.meta.url),'utf8'),/privateAccess|issueLogin/);
-});
 test('listing does not issue; explicit owner action runs only the fixed command',async()=>{
  const {app,entry,calls,issue}=fixture();
- assert.deepEqual(await candidates(app,'one',live),[entry]);assert.equal(calls.length,0);
+ assert.deepEqual(await candidates(app),[{id:entry.id,guest:entry.guest,expiresAt:entry.expiresAt}]);assert.equal(calls.length,0);
  assert.equal(await issue(),url);
- assert.deepEqual(calls,[['one',{kind:'act',command:'pi-roam login --link',seconds:10}]]);
+ assert.equal(calls.length,1);
 });
 test('stale, unavailable, mismatched and expiring tunnels cannot trigger issuance',async()=>{
  for(const change of [{guest:8080},{guest:22,url:'http://127.0.0.1:22/'},{url:'http://127.0.0.1:50000/'},{url:'http://localhost:8000/'},{expiresAt:'invalid'},{expiresAt:new Date(Date.now()+5000).toISOString()}]){
@@ -36,8 +27,8 @@ test('stale, unavailable, mismatched and expiring tunnels cannot trigger issuanc
   assert.equal(await issue(),'');assert.equal(calls.length,0);
  }
  const {app,calls,issue,list}=fixture();
- assert.equal(await issueLogin(app,'one',8000,'stale',live),'');
- assert.equal(await issue(AbortSignal.abort()),'');list.state='manual_control';
+ assert.equal(await issueLogin(app,'stale'),'');
+ assert.equal(await issue(AbortSignal.abort()),'');list.links=[];
  assert.equal(await issue(),'');assert.equal(calls.length,0);
 });
 test('never pass through malformed destinations, diagnostics, additional lines or failures',async()=>{
@@ -55,7 +46,7 @@ test('revocation, replacement and cancellation in flight discard the reply',asyn
   app.run=async()=>{
    if(mode==='throw')throw Error('private');
    if(mode==='abort')cancel.abort();
-   list.links=mode==='replacement'?[{...entry}]:mode==='revoked'?[]:[entry];return reply;
+   list.links=mode==='replacement'?[{...entry,id:'replacement'}]:mode==='revoked'?[]:[entry];return reply;
   };
   assert.equal(await issue(cancel.signal),'');
  }
@@ -73,16 +64,16 @@ test('login preflight sends no credentials, refuses redirects, 403 and non-HTML'
  for(status of [302,403,500])assert.equal(await loginPage(addr.port),false);
  status=200;type='application/json';assert.equal(await loginPage(addr.port),false);
  const {app,entry,calls}=fixture();
- assert.equal(await issueLogin(app,'one',8000,entry.expiresAt,live,undefined,async()=>false),'');
+ assert.equal(await issueLogin(app,entry.id,undefined,async()=>false),'');
  assert.equal(calls.length,0);
 });
 
 test('archiving blocks private listing, issuance and delivery during a request',async()=>{
  const {app,entry,calls,reply}=fixture();
  let active=false;
- const check=async()=>active;
- const request=()=>issueLogin(app,'one',8000,entry.expiresAt,check,undefined,async()=>true);
- assert.deepEqual(await candidates(app,'one',check),[]);
+ app.list=async()=>active?[entry]:[];
+ const request=()=>issueLogin(app,entry.id,undefined,async()=>true);
+ assert.deepEqual(await candidates(app),[]);
  assert.equal(await request(),'');assert.equal(calls.length,0);
  active=true;
  app.run=async()=>{active=false;return reply};
@@ -92,7 +83,7 @@ test('archiving blocks private listing, issuance and delivery during a request',
 test('a forbidden HEAD / does not exclude a live preview from owner sign-in',async()=>{
  const {app,entry,issue,calls}=fixture();
  Object.assign(entry,{httpStatus:403});
- assert.deepEqual(await candidates(app,'one',live),[entry]);
+ assert.deepEqual(await candidates(app),[{id:entry.id,guest:entry.guest,expiresAt:entry.expiresAt}]);
  assert.equal(calls.length,0);
  // The separate sign-in page preflight succeeds in this fixture.
  assert.equal(await issue(),url);

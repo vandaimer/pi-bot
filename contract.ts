@@ -1,4 +1,4 @@
-import {browserAddress,browserRequest,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
+import {browserAddress,browserRequest,LoginList,LoginChoices,LoginIssue,LoginResult,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
 import {lit,arr,int,method,obj,oneOf,opt,Server,SessionId,str,type Static} from '@earendil-works/pi-roam/v1';
 import {toolSwitches} from '@earendil-works/pi-roam/v1/harness';
 import {pibot} from './plugin.ts';
@@ -44,8 +44,7 @@ export const setup=pibot.remote('owner-setup',{
  methods:{inspect:method(obj({}),Lobby),revoke:method(obj({session:SessionId,generation:str({max:64})}),Lobby),connect:method(obj({ref:str({max:69}),ticket:str({max:64}),consent:lit('persistent-agent-access')}),Lobby)}
 });
 // Owner UI only. No caller-supplied command, URL, clipboard or token.
-const privateBinding={session:SessionId,generation:str({min:1,max:64})};
 export const privateAccess=pibot.remote('private-access',{
- version:1,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
- methods:{list:method(obj(privateBinding),Links),issue:method(obj({...privateBinding,guest:int({min:1,max:65535}),expiresAt:str({max:32})}),str({max:160}))}
+ version:2,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
+ methods:{list:method(LoginList,LoginChoices),issue:method(LoginIssue,LoginResult)}
 });
