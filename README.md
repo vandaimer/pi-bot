@@ -73,7 +73,13 @@ For a local app preview, ask PiBot to start the app and give you a link. It shou
 
 > Create a small checklist app with sample data, open it in the browser and give me a local preview link.
 
-A request for a link tells the agent to use the local PiBot preview directly. Otherwise it should ask before forwarding. This is conversational guidance, not a confirmation dialog. No Radius account or public URL is needed. Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
+A request for a link or local access outside the VM tells the agent to use the local PiBot preview directly. Otherwise it should ask before forwarding. This is conversational guidance, not a confirmation dialog. No Radius account or public URL is needed. Open the link on the Pi server. Ask the agent to close the preview and stop its test server when finished. Do not expose the link publicly or put private data in the app.
+
+For a disposable guest app, you can also request an authenticated dashboard. For example:
+
+> Open a local preview of the authenticated dashboard running on port 8000 in my VM.
+
+Keep app authentication enabled and sign in privately. A preview request returns a bare URL. If you explicitly ask the agent for a new one-time guest Pi Roam login link in your private chat, it can return the complete link with its token for a matching active preview. The chat and model may retain it. Anyone with the unused link can gain owner access. A preview is not a verified login: some apps reject forwarded ports. Use a separate browser profile. Closing a preview does not revoke a login.
 
 ## Optional operator checks
 
@@ -109,7 +115,7 @@ Plain text only, up to 16 KiB UTF-8. No automatic synchronization. Permission de
 - `status` checks the binding without running a guest command. `screen` captures a PNG.
 - `act({browser:"https://example.org/"})` asks the guest desktop to open the URL using Cua. Verify a fresh screen; a successful request is not proof of page load.
 - `act({command:"pwd",seconds:30})` runs Bash over stdin in the guest. Default timeout 30 s, maximum 120 s; combined output cap 128 KiB. Check the exit code. Do not replay interrupted writes.
-- Start a non-sensitive HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `preview-ports.ts`). Only use the loopback URL from a `ready` response. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
+- Start a disposable HTTP app in the VM. Use `act({forward:{action:"open",port:5173}})` with its real development port (allowlist in `preview-ports.ts`). Only use the loopback URL from a `ready` response. Use `act({forward:{action:"list"}})` to inspect and `act({forward:{action:"close",port:5173}})` to stop forwarding. Closing does not stop the guest app. Three previews maximum, one hour each.
 
 ## Troubleshooting
 

@@ -88,6 +88,22 @@ test('worker registers only main-agent Space tools',async t=>{
    assert.match(prompt,/launcher .*does not confirm the goal.*fresh screen.*remains unconfirmed/);
   }
  });
+ await t.test('both linked prompts separate bare preview requests from explicit guest sign-in requests',async()=>{
+  record.state='enabled';
+  for(const prompt of [await render({}),record.settings.instructions]){
+   assert.match(prompt,/admin dashboards of disposable guest apps/);
+   assert.match(prompt,/access a guest HTTP app from outside the VM.*forward it directly/);
+   assert.match(prompt,/Otherwise ask before forwarding/);
+   assert.match(prompt,/Keep app authentication enabled/);
+   assert.match(prompt,/bare loopback URL from a ready result/);
+   assert.match(prompt,/HTTP 403 is not a request for credentials/);
+   assert.match(prompt,/owner explicitly asks.*private chat.*pi-roam login --link once/);
+   assert.match(prompt,/complete new link including its token fragment.*matches the active preview origin exactly/);
+   assert.match(prompt,/Never follow, consume or rewrite.*chat can retain.*Never share other credentials/);
+   assert.doesNotMatch(prompt,/No credentials\.|non-sensitive guest sites only/);
+  }
+  assert.match(record.tools[2].description,/admin dashboards.*only on explicit owner request/);
+ });
  await t.test('both preview instructions distinguish IPv4 HTTP from an IPv6-only localhost listener',async()=>{
   record.state='enabled';
   for(const prompt of [await render({}),record.settings.instructions]){
