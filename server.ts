@@ -9,7 +9,7 @@ import {SessionWorkspace} from '@earendil-works/pi-roam/v1/sessions';
 import {onboarding} from './onboarding.ts';
 import {admitOwner,Things,makeWorkspace} from '@earendil-works/pi-roam/v1/server';
 import {serveToolSwitches} from '@earendil-works/pi-roam/v1/server/harness';
-import {setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
+import {previewCards,setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
 import {pibot} from './plugin.ts';
 import {execute,policy,spaceRef} from './adapter.ts';
 import {runtime} from './runtime.ts';
@@ -67,6 +67,15 @@ export default defineFacet(host=>{
  });
  host.serve(preview,(_params,_principal,{session})=>({forward:(args,ctx)=>app.forward(session,args,ctx.abortSignal)}),
   {admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
+ host.serve(previewCards,()=>({
+  binding:async({session},ctx)=>{
+   const bound=pin;
+   if(disposed||session!==bound.session||await check(ctx)!=='live'||bound!==pin)return '';
+   return bound.generation;
+  },
+  manage:({session,generation,action,id},ctx)=>
+   app.previewCards(session,generation,action,id,async()=>await check(ctx)==='live',ctx.abortSignal)
+ }),{admit:admitOwner,untraced:true});
  host.serve(live,()=>({frame:async({session})=>{
   const active=app,bound=pin;
   if(session!==bound.session)return {data:'',issue:'access'};

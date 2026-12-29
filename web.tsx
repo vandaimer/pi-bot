@@ -1,7 +1,7 @@
 import {Panel} from './desktop-panel.tsx';
 import {SpacePicker} from './space-picker.tsx';
 import {pickerView} from './picker-view.ts';
-import {Agents,SpaceGuide} from './features-web.tsx';
+import {Agents,SpaceGuide,CardList} from './features-web.tsx';
 import {workspaceView} from './workspace-view.ts';
 import {inspectionFailure} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
@@ -13,7 +13,7 @@ import {appView,homePath,usePageSlot,CheckRow,plugin,TerminalIcon,useHeld,useWor
 import {SessionParts,sidePart} from '@earendil-works/pi-roam/v1/web/transcript';
 import {type CSSProperties,createContext,useCallback,useContext,useLayoutEffect,useEffect,useRef,useState} from 'react';
 import {switchesPage} from '@earendil-works/pi-roam/v1/web/harness';
-import {setup,PiBotApp,type LobbyState,names,Tools} from './contract.ts';
+import {previewCards,setup,PiBotApp,type LobbyState,names,Tools} from './contract.ts';
 import {pibot} from './plugin.ts';
 const pane=plugin('pibot.space').sidePart<undefined>('desktop');
 const messages=pibot.messages({en:{app:'PiBot',title:'PiBot Space',tools:'PiBot',note:'Only the local Space bound to this session.',hidden:'PiBot disabled',status:'Status',screen:'Observe Space',act:'Execute in Space and forward local ports'}});
@@ -149,6 +149,7 @@ function Workspace(){
    </SegmentedControl.Root>}
    {info?.session&&!confirm&&<button className={styles.disconnect} onClick={()=>ask(true)} title="Remove the link and revoke access without deleting the VM">Unlink</button>}
   </header>
+  {session&&info?.generation&&!confirm&&<PreviewCards key={info.generation} session={session} binding={info.generation}/>}
   {confirm?<div className={styles.start}><section className={styles.card}>
    <h1>Unlink {info?.ref?.slice(6)}?</h1><p>The agent will lose access to this computer and local previews will close. Your chat and VM will stay intact. Processes already running in the VM may continue. Stop active tasks first. After a plugin reload, this chat may use normal Pi permissions.</p>
    <div className={styles.actions}><button disabled={busy} onClick={()=>ask(false)}>Cancel</button><button disabled={busy} onClick={()=>void disconnect()}>{busy?'Revoking…':'Revoke access'}</button></div>
@@ -176,6 +177,28 @@ function Desktop({session}:{session:SessionId}){
  const inside=useContext(inApp);
  const me=useMe();
  if(inside)return <p>Select Split or Desktop in the PiBot toolbar to view the Space.</p>;
- return me?.kind==='person'&&me.owner?<Panel key={session} session={session}/>:<p>Owner only.</p>;
+ return me?.kind==='person'&&me.owner?<><PreviewCards key={`previews:${session}`} session={session}/><Panel key={session} session={session}/></>:<p>Owner only.</p>;
 }
 const empty=[] as const;
+
+// The workspace knows the generation. The session side panel pins it once per mount.
+function PreviewCards({session,binding}:{session:SessionId,binding?:string}){
+ const hold=useHeld(previewCards,{},empty),api=hold.kind==='ready'?hold.held:undefined;
+ const {overlap}=useAction(api);
+ const [sideBinding,setSideBinding]=useState('');
+ useEffect(()=>{
+  if(binding||!api)return;
+  let stale=false;
+  void overlap(ctx=>api.plain.binding({session},ctx)).then(reply=>{
+   if(!stale&&reply.kind==='done')setSideBinding(reply.value);
+  },()=>{});
+  return ()=>{stale=true};
+ },[binding,api,session,overlap]);
+ const generation=binding??sideBinding;
+ const manage=useCallback(async(action:'open'|'close'|'list',id?:string)=>{
+  if(!api||!generation)return;
+  const reply=await overlap(ctx=>api.plain.manage({session,generation,action,id},ctx));
+  return reply.kind==='done'?reply.value:undefined;
+ },[api,generation,session,overlap]);
+ return api&&generation?<CardList key={generation} manage={manage}/>:null;
+}

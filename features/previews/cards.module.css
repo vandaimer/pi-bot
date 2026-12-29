@@ -1,0 +1,8 @@
+.previewCards {flex:none;max-height:30%;overflow:auto;padding:6px 12px;font-size:13px;border-bottom:1px solid var(--semantic-color-border-secondary)}
+.previewCards>div {display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:3px 0}
+.previewCards time {margin-right:auto;font-variant-numeric:tabular-nums}
+.previewCards small {font-size:12px;color:var(--semantic-color-text-secondary)}
+.previewCards button {font:inherit;color:inherit;background:transparent;border:1px solid var(--semantic-color-border-secondary);border-radius:7px;padding:4px 8px;cursor:pointer}
+.previewCards button:disabled {opacity:.55;cursor:default}
+.previewCards button:hover:not(:disabled) {background:var(--semantic-color-background-fill-ghost-neutral-hover)}
+.previewCards summary {cursor:pointer;font-weight:600}

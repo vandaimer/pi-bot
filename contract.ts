@@ -1,4 +1,4 @@
-import {browserAddress,browserRequest,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
+import {CardBinding,CardGeneration,CardRequest,CardResponse,browserAddress,browserRequest,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
 import {lit,arr,int,method,obj,oneOf,opt,Server,SessionId,str,type Static} from '@earendil-works/pi-roam/v1';
 import {toolSwitches} from '@earendil-works/pi-roam/v1/harness';
 import {pibot} from './plugin.ts';
@@ -35,6 +35,11 @@ export const ActResult=obj({state:str(),hint:opt(str()),exitCode:opt(int()),stdo
 export const preview=pibot.remote('space-preview',{
  version:2,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
  methods:{forward:method(PreviewRequest,PreviewResponse)}
+});
+// Owner UI references an existing tunnel, never a caller-selected port or URL.
+export const previewCards=pibot.remote('preview-cards',{
+ version:2,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
+ methods:{binding:method(CardBinding,CardGeneration),manage:method(CardRequest,CardResponse)}
 });
 export const PiBotApp=pibot.app('computer');
 const Lobby=obj({state:str(),unavailable:opt(arr(obj({ref:str(),reason:oneOf('creating','starting','stopped','runtime','inactive','unverified','unknown','recordMissing','recordDenied','recordInvalid','recordMismatch','guestOS','guestAddress','creationId','creationTime')}))),spaces:arr(obj({ref:str(),ticket:str()})),session:opt(SessionId),ref:opt(str()),generation:opt(str())});
