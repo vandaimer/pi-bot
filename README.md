@@ -79,7 +79,7 @@ For a disposable guest app, you can also request an authenticated dashboard. For
 
 > Open a local preview of the authenticated dashboard running on port 8000 in my VM.
 
-Keep app authentication enabled and sign in privately. Do not send tokens or login links through chat. A preview is not a verified login: some apps reject forwarded ports. Use a separate browser profile. Closing a preview does not revoke a login.
+Keep app authentication enabled and sign in privately. A preview request returns a bare URL. If you explicitly ask the agent for a new one-time guest Pi Roam login link in your private chat, it can return the complete link with its token for a matching active preview. The chat and model may retain it. Anyone with the unused link can gain owner access. A preview is not a verified login: some apps reject forwarded ports. Use a separate browser profile. Closing a preview does not revoke a login.
 
 ## Optional operator checks
 
