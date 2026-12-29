@@ -81,6 +81,8 @@ For a disposable guest app, you can also request an authenticated dashboard. For
 
 Keep app authentication enabled and sign in privately. A preview request returns a bare URL. If you explicitly ask the agent for a new one-time guest Pi Roam login link in your private chat, it can return the complete link with its token for a matching active preview. The chat and model may retain it. Anyone with the unused link can gain owner access. A preview is not a verified login: some apps reject forwarded ports. Use a separate browser profile. Closing a preview does not revoke a login.
 
+The owner sees active previews in PiBot and the linked session’s PiBot Space panel, with guest and local ports and expiration times. **Open** rechecks the existing preview and opens its root in a new tab when viewing Pi Roam via localhost on the Pi server. Use a separate browser profile. **Stop forwarding** closes only that tunnel, not the VM app or its login sessions.
+
 ## Optional operator checks
 
 From the reviewed source folder on the Pi server, run `node --test --test-timeout=5000 test/*.test.ts` and `pi-roam plugin check .` before installation. `node scripts/setup.ts doctor local:NAME` checks prerequisites using Cua without executing a guest command. Replace NAME with the local Space name. This is a support tool, not a required setup step.

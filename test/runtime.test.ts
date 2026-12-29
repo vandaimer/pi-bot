@@ -93,3 +93,31 @@ test('caller cancellation during the CLI probe prevents dispatch without revokin
  assert.equal((await result).state,'revoked');assert.equal(launches,0);
  assert.equal((await app.run('bound',{kind:'act',command:'example'})).state,'finished');assert.equal(launches,1);
 });
+
+test('previewCards requires the live bound session and the same control interval',async t=>{
+ const ready=Promise.withResolvers<void>();
+ const app=runtime({session:'bound',generation:'current',match:()=>true,refresh:()=>ready.promise},async()=>empty('finished'),undefined);
+ t.after(app.dispose);
+ const calls=t.mock.method(app.ports,'previewCards');
+ for(const action of ['list','open','close'] as const){
+  assert.equal((await app.previewCards('bound','old',action,undefined,async()=>assert.fail())).state,'unavailable');
+  assert.equal((await app.previewCards('other','current',action,undefined,async()=>assert.fail())).state,'unavailable');
+  assert.equal((await app.previewCards('bound','current',action,undefined,async()=>false)).state,'unavailable');
+ }
+ const pending=app.previewCards('bound','current','open',undefined,async()=>true);
+ await Promise.resolve();
+ const stop=app.panel.access('bound','stop','');app.panel.access('bound','enable',stop.nonce);
+ ready.resolve();assert.equal((await pending).state,'unavailable');assert.equal(calls.mock.callCount(),0);
+ assert.deepEqual(await app.previewCards('bound','current','list',undefined,async()=>true),{state:'listed',cards:[]});
+});
+
+for(const cause of ['cancel','dispose'])test(`previewCards refuses ${cause} during refresh`,async t=>{
+ const ready=Promise.withResolvers<void>(),started=Promise.withResolvers<void>(),signal=new AbortController();
+ const app=runtime({session:'bound',generation:'g',match:()=>true,refresh:()=>{started.resolve();return ready.promise}},async()=>empty('finished'),undefined);
+ t.after(app.dispose);
+ const calls=t.mock.method(app.ports,'previewCards');
+ const pending=app.previewCards('bound','g','list',undefined,async()=>true,signal.signal);
+ await started.promise;
+ if(cause==='cancel')signal.abort();else app.dispose();
+ ready.resolve();assert.equal((await pending).state,'unavailable');assert.equal(calls.mock.callCount(),0);
+});

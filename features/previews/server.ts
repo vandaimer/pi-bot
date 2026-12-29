@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {request} from 'node:http';
 import {spawn} from 'node:child_process';
 import {homedir} from 'node:os';
@@ -33,7 +34,7 @@ function responded(reply:number|boolean,link?:Entry){
 export async function checkHttp(local:number,signal:AbortSignal){
  return responded(await headStatus(local,signal));
 }
-type Tunnel={handle:Handle,dropped:boolean,local:number,link:Entry,cancel:AbortController,expires:number,live:boolean,timer:ReturnType<typeof setTimeout>};
+type Tunnel={id:string,handle:Handle,dropped:boolean,local:number,link:Entry,cancel:AbortController,expires:number,live:boolean,timer:ReturnType<typeof setTimeout>};
 
 // Read live adapter values at use time, not when this module is loaded.
 export function previewServer(target:{readonly cliPath:string,readonly spaceRef:string}){
@@ -113,7 +114,7 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
    const local=portNumber(guest),expires=Date.now()+lifetime;
    const handle=start(guest,local);
    const link={guest,url:`http://${host}:${local}/`,expiresAt:new Date(expires).toISOString()};
-   const t:Tunnel={handle,dropped:false,local,link,expires,cancel:new AbortController(),live:false,timer:setTimeout(()=>drop(t),lifetime)};
+   const t:Tunnel={id:randomUUID(),handle,dropped:false,local,link,expires,cancel:new AbortController(),live:false,timer:setTimeout(()=>drop(t),lifetime)};
    t.timer.unref();active.set(guest,t);
    void handle.ended.then(()=>{
     active.delete(guest);clearTimeout(t.timer);t.live=false;t.cancel.abort();
@@ -141,12 +142,14 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
    }catch{return result(t.cancel.signal.aborted?'revoked':'forward_failed')}
    finally{signal?.removeEventListener('abort',cancel);if(!t.live)drop(t)}
   }
-  async function run(s:string,{action,port}:Operation,signal?:AbortSignal):Promise<ForwardResult>{
+  async function run(s:string,{action,port}:Operation,signal?:AbortSignal,expected?:Tunnel):Promise<ForwardResult>{
    if(signal?.aborted)return result('revoked');
    const state=access(s);if(state!=='enabled')return result(state);
    if(action==='list')return result('listed',[...active.values()].filter(t=>t.live).map(t=>t.link));
    if(port===undefined||!allowed(port))return result('unsupported_port');
    const old=active.get(port);
+   // Owner actions must not create tunnels or target a replacement on the same port.
+   if(expected&&(old!==expected||!expected.live))return result('not_open');
    if(action==='close'){
     if(!old)return result('not_open');drop(old);
     return result(await Promise.race([old.handle.ended.then(()=>'closed'),delay(1800,'closing',{ref:false})]));
@@ -166,7 +169,19 @@ export function previewServer(target:{readonly cliPath:string,readonly spaceRef:
    if(active.size>=3)return result('limit');
    try{return await open(s,port,signal)}catch{return result('forward_failed')}
   }
-  return {run,revoke,dispose};
+  function card({id,local,link:{guest,expiresAt,httpStatus}}:Tunnel){return {id,guest,local,expiresAt,...(httpStatus===undefined?{}:{httpStatus})}}
+  async function previewCards(s:string,action:Operation['action'],id?:string,signal?:AbortSignal){
+   if(signal?.aborted||access(s)!=='enabled')return {state:'unavailable',cards:[]};
+   const live=[...active.values()].filter(t=>t.live);
+   if(action==='list')return {state:'listed',cards:live.map(card)};
+   const t=live.find(item=>item.id===id);
+   if(!t||(action!=='open'&&action!=='close'))return {state:'not_open',cards:[]};
+   const {state}=await run(s,{action,port:t.link.guest},signal,t);
+   if(action==='close')return {state,cards:[]};
+   if(state!=='ready'||signal?.aborted||access(s)!=='enabled'||!t.live)return {state:'unavailable',cards:[]};
+   return {state,cards:[card(t)]};
+  }
+  return {run,previewCards,revoke,dispose};
  }
  return {forwardPlan,confirmed,launch,previews};
 }

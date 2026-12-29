@@ -14,3 +14,4 @@ const slots:Slots={
 };
 const hidden=()=>null;
 export const {Agents=hidden,SpaceGuide=hidden}=slots;
+export {CardList} from './features/previews/cards.tsx';

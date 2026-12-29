@@ -23,6 +23,8 @@
     "/desktop.mjs",
     "/*.tsx",
     "/features/*/web.tsx",
+    "/features/previews/*.tsx",
+    "/features/previews/*.module.css",
     "/panel.module.css",
     "/plugin.json",
     "/tsconfig.json",

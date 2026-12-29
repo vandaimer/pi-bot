@@ -4,7 +4,7 @@ import {previews,type Operation} from './forward.ts';
 import {ownerDesktop} from './viewer.ts';
 
 // One lifetime for all capabilities derived from the same binding.
-export function runtime(pin:{session:string,match:()=>boolean,refresh?:(force:boolean)=>Promise<void>|undefined},execute:Parameters<typeof gate>[2],
+export function runtime(pin:{session:string,generation?:string,match:()=>boolean,refresh?:(force:boolean)=>Promise<void>|undefined},execute:Parameters<typeof gate>[2],
  consent:Parameters<typeof gate>[3]){
  let disposed=false;
  const match=()=>!disposed&&pin.match();
@@ -31,6 +31,14 @@ export function runtime(pin:{session:string,match:()=>boolean,refresh?:(force:bo
   if(disposed||signal?.aborted||!same())return {state:'revoked',links:[]};
   return ports.run(session,op,signal);
  }
+ async function previewCards(session:string,generation:string,action:Operation['action'],id:string|undefined,live:()=>Promise<boolean>,signal?:AbortSignal){
+  const same=agent.interval(),denied={state:'unavailable',cards:[]};
+  if(disposed||!generation||generation!==pin.generation||!session||session!==pin.session||signal?.aborted||!await live())return denied;
+  if(disposed||signal?.aborted||!same())return denied;
+  await pin.refresh?.(action==='open');
+  if(disposed||signal?.aborted||!same())return denied;
+  return ports.previewCards(session,action,id,signal);
+ }
  // A hidden panel stops polling. On resume, join the same readiness probe
  // as the first frame instead of treating an expired cache as a failed VM.
  // Takeover is immediate; handback must confirm input cleanup first.
@@ -43,5 +51,5 @@ export function runtime(pin:{session:string,match:()=>boolean,refresh?:(force:bo
   agent.status(pin.session); // abort an in-flight command without changing saved consent
   ports.dispose();panel.revoke();
  }
- return {agent,panel,ports,show,dispose,run,forward,access};
+ return {agent,panel,ports,show,dispose,run,forward,previewCards,access};
 }
