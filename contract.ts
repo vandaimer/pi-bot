@@ -30,8 +30,8 @@ export const live=pibot.remote('space-live',{
 });
 export {PreviewRequest,PreviewResponse};
 // One agent tool; keep the two wire contracts strict and independent.
-export const Act=obj({browser:opt(browserAddress),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
-export const ActResult=obj({state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
+export const Act=obj({attachment:opt(str({min:10,max:255})),browser:opt(browserAddress),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
+export const ActResult=obj({guestPath:opt(str()),state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
 export const preview=pibot.remote('space-preview',{
  version:2,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
  methods:{forward:method(PreviewRequest,PreviewResponse)}
@@ -47,4 +47,8 @@ export type LobbyState=Static<typeof Lobby>;
 export const setup=pibot.remote('owner-setup',{
  version:4,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
  methods:{inspect:method(obj({}),Lobby),revoke:method(obj({session:SessionId,generation:str({max:64})}),Lobby),connect:method(obj({ref:str({max:69}),ticket:str({max:64}),consent:lit('persistent-agent-access')}),Lobby)}
+});
+export const attachments=pibot.remote('space-attachments',{
+ version:1,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
+ methods:{send:method(obj({machine:str({min:1,max:200}),path:str({min:1,max:4096})}),obj({state:str(),guestPath:opt(str())}))}
 });

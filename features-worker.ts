@@ -4,6 +4,7 @@ import {browserUrl} from './features/browser/url.ts';
 
 type Result=Static<typeof ActResult>;
 type Actions={
+ attachment?:(name:string)=>Promise<Result>;
  command:(args:Command)=>Promise<Result>;
  browser:(args:{url:string})=>Promise<Result>;
  forward:(args:Static<typeof PreviewRequest>)=>Promise<Result>;
@@ -15,6 +16,7 @@ export async function dispatch(input:Static<typeof Act>,actions:Actions):Promise
  const invalid={state:'invalid_action'};
  const {command,seconds,browser,forward}=input;
  const candidates=[
+  input.attachment===undefined?undefined:()=>actions.attachment?.(input.attachment!)??invalid,
   command===undefined?undefined:()=>actions.command(seconds===undefined?{command}:{command,seconds}),
   browser===undefined?undefined:()=>{
    const url=browserUrl(browser);
@@ -28,3 +30,4 @@ export async function dispatch(input:Static<typeof Act>,actions:Actions):Promise
 
 export {allowed,portList} from './features/previews/ports.ts';
 export {previewHint,forwardHint,previewGuidance} from './features/previews/worker.ts';
+export {sentFile} from './features/files/mentions.ts';

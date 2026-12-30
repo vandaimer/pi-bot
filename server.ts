@@ -1,3 +1,7 @@
+import {attachmentBytes} from './features-server.ts';
+import {MachineConnections} from '@earendil-works/pi-roam/v1/server/environments';
+import {ThisDevice,type MachineId} from '@earendil-works/pi-roam/v1/environments';
+import {callerKeyOf,type ThingId} from '@earendil-works/pi-roam/v1';
 import {pluginFile} from '@earendil-works/chord/plugins';
 import {choice} from './choice.ts';
 import {allow,contribute,untilAborted,constant,defineFacet,deny} from '@earendil-works/pi-roam/v1';
@@ -9,7 +13,7 @@ import {SessionWorkspace} from '@earendil-works/pi-roam/v1/sessions';
 import {onboarding} from './onboarding.ts';
 import {admitOwner,Things,makeWorkspace} from '@earendil-works/pi-roam/v1/server';
 import {serveToolSwitches} from '@earendil-works/pi-roam/v1/server/harness';
-import {previewCards,setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
+import {attachments,previewCards,setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
 import {pibot} from './plugin.ts';
 import {execute,policy,spaceRef} from './adapter.ts';
 import {runtime} from './runtime.ts';
@@ -87,6 +91,26 @@ export default defineFacet(host=>{
   clipboard:({session,key,op,text})=>app.panel.clipboard(session,key,op,text)}),{admit:admitOwner,untraced:true});
  host.serve(desktop,()=>({open:async({session})=>{const active=app;if(session===pin.session)await pin.refresh(true);return active.show(session)}}),{admit:admitOwner,untraced:true});
  host.serve(controls,()=>({access:({session,op,nonce},ctx)=>app.access(session,op,nonce,ctx.abortSignal)}),{admit:admitOwner,untraced:true});
+ host.serve(attachments,(_params,_principal,{session},self)=>{
+  const keep=self.registry(MachineConnections);
+  return {send:async({machine,path},ctx)=>{
+   const active=app,same=active.agent.interval(),denied={state:'attachment_unavailable'};
+   const valid=()=>!disposed&&active===app&&same()&&!ctx.abortSignal?.aborted&&active.agent.status(session).state==='enabled';
+   try{
+    if(session!==pin.session||await check(ctx)!=='live')return denied;
+    await pin.refresh(true);if(!valid())return denied;
+    const things=await ctx.get(Things,{});
+    const answer=await things.answerOf({workspace:session,thing:machine as ThingId,callerKey:callerKeyOf({kind:'server'})},ctx);
+    if(answer?.kind!==ThisDevice.name||!valid())return denied;
+    const at=await keep.value.reach(machine as MachineId,answer.kind,ctx);
+    if(!at||!valid())return denied;
+    const file=await attachmentBytes(at.uploads,session,path,ctx.abortSignal??new AbortController().signal);
+    if(!valid())return denied;
+    const {state,data}=await active.run(session,{kind:'upload',...file},ctx.abortSignal);
+    return data&&valid()?{state,guestPath:data}:{state:data?'revoked':state};
+   }catch{return denied}
+  }};
+ },{admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
  host.serve(space,(_params,_principal,{session})=>({
   status:async()=>{if(session===pin.session)await pin.refresh();return fence.status(session,app.agent.status(session))},
   screen:async(_,ctx)=>{const {state,data}=await app.run(session,{kind:'screen'},ctx.abortSignal);return {state,data}},

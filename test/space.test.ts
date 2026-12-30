@@ -55,7 +55,7 @@ test('transport errors never include host diagnostics',async()=>{
 });
 test('worker registers only main-agent Space tools',async t=>{
  const {registerHooks}=await import('node:module');
- const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},browser:x=>{record.calls.push(x);return record.reply},act:x=>{record.calls.push(x);return record.reply}}});`;
+ const stub=`export const attachments={},inputAuthor=x=>x?.author,inputMentions=x=>x?.mentions??[],topLevel=api=>!api.owner,HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===attachments?{send:file=>{record.sent=file;return {state:'finished',guestPath:'/tmp/copy'}}}:kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},browser:x=>{record.calls.push(x);return record.reply},act:x=>{record.calls.push(x);return record.reply}}});`;
  const url='data:text/javascript,'+encodeURIComponent(stub);
  const hooks=registerHooks({resolve(specifier,context,next){if((specifier.startsWith('@earendil-works/')||specifier==='./contract.ts')&&context.parentURL===new URL('../worker.ts',import.meta.url).href)return {url,shortCircuit:true};return next(specifier,context)}});
  let guard;
@@ -65,6 +65,17 @@ test('worker registers only main-agent Space tools',async t=>{
  for(const state of ['enabled','disabled','unavailable','revoked','busy'])assert.equal(agentState({state}).state,state);
  const {record}=await import(url);assert.deepEqual(record.scopes,['main']);
  assert.deepEqual(record.tools.map(tool=>[tool.name.replace('pibot__space__tools__',''),tool.scope]),[['status','main'],['screen','main'],['act','main']]);
+ await t.test('send only from the latest local person input, not parent history or subagents',async()=>{
+  const subject={machine:'this',path:'/uploads/chat/deadbeef-x'};
+  const message={conversationId:'side',author:{kind:'person'},mentions:[{type:'pi.files.file',subject,outcome:'expanded'}]};
+  const run=(items,owner=false)=>record.tools[2].execute({attachment:'deadbeef-x'},
+   {conversationId:'side',owner,commit:f=>f({scanEntries:()=>({items})})},{});
+  assert.equal((await run([{...message,conversationId:'parent'}])).state,'attachment_unavailable');
+  assert.equal((await run([message],true)).state,'attachment_unavailable');
+  assert.equal((await run([{...message,mentions:[]},message])).state,'attachment_unavailable');
+  assert.equal(record.sent,undefined);
+  assert.equal((await run([message])).guestPath,'/tmp/copy');assert.deepEqual(record.sent,subject);
+ });
  const policy=guard.hooks[0].beforeTool,render=guard.sections[0];
  await t.test('both prompt paths translate control states into practical guidance',async()=>{
   record.state='unavailable';

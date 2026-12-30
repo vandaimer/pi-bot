@@ -1,5 +1,6 @@
 import { guidance, commandHint, interruptionHint } from './worker-guidance.ts';
-import { dispatch, forwardHint } from './features-worker.ts';
+import { inputAuthor,inputMentions } from '@earendil-works/pi-roam/v1/harness';
+import { sentFile,dispatch, forwardHint } from './features-worker.ts';
 import { agentKind, agentTool, defineFacet, lit, obj, opt, str } from '@earendil-works/pi-roam/v1';
 import {
   chord,
@@ -10,13 +11,13 @@ import {
   ToolTask,
 } from '@earendil-works/pi-roam/v1/worker';
 import {
-  HarnessPlugins,
+  topLevel,HarnessPlugins,
   answered,
   defineTool,
   switchedTools,
   switchesTools,
 } from '@earendil-works/pi-roam/v1/worker/harness';
-import { preview, Act, ActResult, names, space, Status, Tools } from './contract.ts';
+import { attachments,preview, Act, ActResult, names, space, Status, Tools } from './contract.ts';
 // Keep the panel protocol stable; name the handover explicitly for the agent.
 export function agentState<T extends { state: string }>(result: T) {
   return result.state === 'stopped' ? { ...result, state: 'manual_control' } : result;
@@ -103,7 +104,7 @@ export default defineFacet((_host, self) => {
       description: messages.actDescription,
       parameters: Act,
       structuredOutputSchema: ActResult,
-      execute: async (input, _api, context) => {
+      execute: async (input, api, context) => {
         // A fresh read answers who has control now, not why the operation stopped.
         // Never rerun a command or return a stale result to obtain this information.
         async function interruption(state: string) {
@@ -125,6 +126,18 @@ export default defineFacet((_host, self) => {
         }
         return answered(
           await dispatch(input, {
+            attachment: async name=>{
+              const denied={state:'attachment_unavailable'};
+              if(!await topLevel(api,context))return denied;
+              const conversationId=api.conversationId;
+              const file=await api.commit(async tx=>{
+                const page=await tx.scanEntries({conversationId},100);
+                const entry=page.items.find(e=>e.conversationId===conversationId&&inputAuthor(e)?.kind==='person');
+                return sentFile(inputMentions(entry),name);
+              },context);
+              if(!file)return denied;
+              return agentState(await chord(async ctx=>(await ctx.get(attachments,{})).send(file,ctx),context));
+            },
             browser: async (args) =>
               withCommandHint(
                 await chord(async (ctx) => (await ctx.get(space, {})).browser(args, ctx), context),
