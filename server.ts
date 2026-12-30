@@ -91,14 +91,22 @@ export default defineFacet(host=>{
   clipboard:({session,key,op,text})=>app.panel.clipboard(session,key,op,text)}),{admit:admitOwner,untraced:true});
  host.serve(desktop,()=>({open:async({session})=>{const active=app;if(session===pin.session)await pin.refresh(true);return active.show(session)}}),{admit:admitOwner,untraced:true});
  host.serve(controls,()=>({access:({session,op,nonce},ctx)=>app.access(session,op,nonce,ctx.abortSignal)}),{admit:admitOwner,untraced:true});
+ let importing=false;
  host.serve(attachments,(_params,_principal,{session},self)=>{
   const keep=self.registry(MachineConnections);
   return {send:async({machine,path},ctx)=>{
    const active=app,same=active.agent.interval(),denied={state:'attachment_unavailable'};
    const valid=()=>!disposed&&active===app&&same()&&!ctx.abortSignal?.aborted&&active.agent.status(session).state==='enabled';
+   if(session!==pin.session)return denied;
+   if(importing)return {state:'busy'};
+   importing=true;
    try{
-    if(session!==pin.session||await check(ctx)!=='live')return denied;
-    await pin.refresh(true);if(!valid())return denied;
+    if(await check(ctx)!=='live')return denied;
+    await pin.refresh(true);
+    const status=active.agent.status(session);
+    if(status.state!=='enabled')return {state:status.state};
+    if(status.activity==='busy')return {state:'busy'};
+    if(!valid())return denied;
     const things=await ctx.get(Things,{});
     const answer=await things.answerOf({workspace:session,thing:machine as ThingId,callerKey:callerKeyOf({kind:'server'})},ctx);
     if(answer?.kind!==ThisDevice.name||!valid())return denied;
@@ -108,7 +116,7 @@ export default defineFacet(host=>{
     if(!valid())return denied;
     const {state,data}=await active.run(session,{kind:'upload',...file},ctx.abortSignal);
     return data&&valid()?{state,guestPath:data}:{state:data?'revoked':state};
-   }catch{return denied}
+   }catch{return denied}finally{importing=false}
   }};
  },{admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
  host.serve(space,(_params,_principal,{session})=>({

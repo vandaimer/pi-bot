@@ -131,9 +131,14 @@ export default defineFacet((_host, self) => {
               if(!await topLevel(api,context))return denied;
               const conversationId=api.conversationId;
               const file=await api.commit(async tx=>{
-                const page=await tx.scanEntries({conversationId},100);
+                let cursor:Parameters<typeof tx.scanEntries>[2];
+                do{
+                const page=await tx.scanEntries({conversationId},100,cursor);
                 const entry=page.items.find(e=>e.conversationId===conversationId&&inputAuthor(e)?.kind==='person');
-                return sentFile(inputMentions(entry),name);
+                if(entry)return sentFile(inputMentions(entry),name);
+                cursor=page.next;
+                }while(cursor);
+                return undefined;
               },context);
               if(!file)return denied;
               return agentState(await chord(async ctx=>(await ctx.get(attachments,{})).send(file,ctx),context));

@@ -69,12 +69,12 @@ test('worker registers only main-agent Space tools',async t=>{
   const subject={machine:'this',path:'/uploads/chat/deadbeef-x'};
   const message={conversationId:'side',author:{kind:'person'},mentions:[{type:'pi.files.file',subject,outcome:'expanded'}]};
   const run=(items,owner=false)=>record.tools[2].execute({attachment:'deadbeef-x'},
-   {conversationId:'side',owner,commit:f=>f({scanEntries:()=>({items})})},{});
+   {conversationId:'side',owner,commit:f=>f({scanEntries:(_,limit,cursor=0)=>({items:items.slice(cursor,cursor+limit),next:cursor+limit<items.length?cursor+limit:undefined})})},{});
   assert.equal((await run([{...message,conversationId:'parent'}])).state,'attachment_unavailable');
   assert.equal((await run([message],true)).state,'attachment_unavailable');
   assert.equal((await run([{...message,mentions:[]},message])).state,'attachment_unavailable');
   assert.equal(record.sent,undefined);
-  assert.equal((await run([message])).guestPath,'/tmp/copy');assert.deepEqual(record.sent,subject);
+  assert.equal((await run([...Array(101).fill({}),message])).guestPath,'/tmp/copy');assert.deepEqual(record.sent,subject);
  });
  const policy=guard.hooks[0].beforeTool,render=guard.sections[0];
  await t.test('both prompt paths translate control states into practical guidance',async()=>{
