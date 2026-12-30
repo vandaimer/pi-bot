@@ -123,3 +123,16 @@ test('lost MCP while dragging with a modifier: independent cleanup sends only re
  assert.deepEqual(sent,['mouse_up','key_up']);
  assert.deepEqual(releases,[['mouse_up',{x:0,y:0,button:'left'}],['key_up',{key:'KEY_SHIFT_LEFT'}],'closed']);
 });
+
+test('slow terminal selection is picked up without repeating the shortcut',async()=>{
+ let elapsed=0;
+ const chords:string[]=[];
+ const device=controls({call:async(name:string,args:{keys:string})=>{
+  if(name==='hotkey'){chords.push(args.keys);return}
+  assert.equal(name,'clipboard_get');
+  return elapsed<450?'old':'seleção';
+ }},async(ms:number)=>{elapsed+=ms});
+ const result=await device.clipboard('t','',()=>true);
+ assert.equal(result,Buffer.from('seleção').toString('base64'));
+ assert.deepEqual(chords,['ctrl+shift+c']);
+});
