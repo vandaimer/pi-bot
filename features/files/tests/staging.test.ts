@@ -52,3 +52,35 @@ test('remove staging after consumer failure or late cancellation',async()=>{
  }
  async function* binaryEmpty(){}
 });
+
+test('partial files are removed on source failure, bad data, overflow and blocked read cancellation',async t=>{
+ // Node runs this test file in an isolated process. Use a private temp root
+ // to observe cleanup without inspecting transfers belonging to other tests.
+ const {mkdtemp,readdir,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const root=await mkdtemp(join(tmpdir(),'staging-test-'));
+ const key=process.platform==='win32'?'TEMP':'TMPDIR';
+ const previous=process.env[key];process.env[key]=root;
+ t.after(async()=>{
+  if(previous===undefined)delete process.env[key];else process.env[key]=previous;
+  await rm(root,{recursive:true,force:true});
+ });
+ async function* broken(){yield Uint8Array.of(1);throw Error('interrupted')}
+ async function* invalid(){yield Uint8Array.of(1);yield 'invalid' as unknown as Uint8Array}
+ for(const [source,reason] of [[broken(),/interrupted/],[invalid(),/binary data/],[binary(),/size limit/]] as const){
+  await assert.rejects(withStagedFile('file',source,signal,never,2),reason);
+  assert.deepEqual(await readdir(root),[]);
+ }
+ const c=new AbortController();
+ async function* blocked(){
+  yield Uint8Array.of(1);
+  assert.equal((await readdir(root)).length,1);
+  await new Promise<void>((_,reject)=>{
+   c.signal.addEventListener('abort',()=>reject(c.signal.reason),{once:true});
+   setImmediate(()=>c.abort());
+  });
+ }
+ await assert.rejects(withStagedFile('file',blocked(),c.signal,never),{name:'AbortError'});
+ assert.deepEqual(await readdir(root),[]);
+});

@@ -8,6 +8,8 @@ type StagedFile={readonly path:string; readonly name:string; readonly bytes:numb
 
 // Server only. The caller must pass the same cancellation signal to the source
 // and consumer, await all use of path and recheck consent before publication.
+// Only prepare a reversible result here. Commit delivery outside this helper;
+// cancellation or cleanup failure can still reject after consume returns.
 export async function withStagedFile<T>(name:string,source:AsyncIterable<Uint8Array>,
  signal:AbortSignal,consume:(file:StagedFile)=>Promise<T>,limit=maxFileBytes):Promise<T>{
  signal.throwIfAborted();
