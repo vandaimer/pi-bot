@@ -84,6 +84,7 @@ function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
    clearTimeout(timer);clearTimeout(force);signal.removeEventListener('abort',abort);
    if(reason||code===null){resolve(empty(reason||'transport-error'));return}
    if(spec.file){
+    if(code===124){resolve(empty('timeout'));return}
     const data=code===0?spec.file.decode(Buffer.concat(out).toString('utf8')):undefined;
     resolve(data===undefined?empty('transfer-failed'):{...empty('finished'),exitCode:0,data});return;
    }

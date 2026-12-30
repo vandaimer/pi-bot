@@ -27,6 +27,7 @@ test('binary and empty round trips; no shell, host path or user data in argv',t=
 });
 test('reject malformed replies, wrong acknowledgments and invalid paths',()=>{
  const put=(name:string)=>filePlan({kind:'upload',name,bytes:Buffer.of(1)});
+ assert.throws(()=>filePlan({kind:'download',path:'/tmp/\ud800'}));
  assert.throws(()=>put('../x'));assert.throws(()=>filePlan({kind:'download',path:'x'}));
  assert.equal(put('a').decode('stored:unknown'),undefined);
  const get=filePlan({kind:'download',path:'/tmp/a'});

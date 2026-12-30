@@ -16,7 +16,8 @@ if op==b'put':
  folder=os.path.dirname(path)
  os.mkdir(folder,0o700)
  try:
-  with open(path,'xb') as f: f.write(data)
+  with open(folder+b'/.partial','xb') as f: f.write(data)
+  os.rename(folder+b'/.partial',path)
  except BaseException:
   shutil.rmtree(folder,ignore_errors=True)
   raise
@@ -36,7 +37,7 @@ export function filePlan(job:FileJob){
  if(put){
   validateName(job.name);
   if(!(job.bytes instanceof Uint8Array)||job.bytes.length>maxFileBytes)throw Error('Invalid attachment');
- }else if(job.kind!=='download'||typeof job.path!=='string'||!job.path.startsWith('/')||
+ }else if(job.kind!=='download'||typeof job.path!=='string'||!job.path.isWellFormed()||!job.path.startsWith('/')||
   Buffer.byteLength(job.path)>4095||/[\p{Cc}]/u.test(job.path))throw Error('Invalid guest path');
  const path=put?`/tmp/pibot-${randomUUID()}/${job.name}`:job.path;
  const hash=put?digest(job.bytes):'';
