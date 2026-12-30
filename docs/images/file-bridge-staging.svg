@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="408" viewBox="0 0 1080 408" font-family="DejaVu Sans, sans-serif">
+<rect width="1080" height="408" rx="20" fill="#101827"/>
+<text x="40" y="44" font-size="17" fill="#70e1c4" font-weight="700">PIBOT   /   PR #27</text>
+<text x="40" y="94" font-size="36" fill="white" font-weight="700">One temporary copy per file</text>
+<text x="40" y="132" font-size="20" fill="#d8e1f4" font-weight="400">Host helper  /  no chat or guest connection yet</text>
+<rect x="40" y="164" width="300" height="145" rx="14" fill="#20314b"/>
+<text x="58" y="205" font-size="22" fill="#70e1c4" font-weight="700">Check input</text>
+<text x="58" y="247" font-size="20" fill="#d8e1f4" font-weight="400">Validate name</text>
+<text x="58" y="276" font-size="20" fill="#d8e1f4" font-weight="400">Count bytes as read</text>
+<text x="350" y="245" font-size="32" fill="#70e1c4" font-weight="400">→</text>
+<rect x="390" y="164" width="300" height="145" rx="14" fill="#20314b"/>
+<text x="408" y="205" font-size="22" fill="#70e1c4" font-weight="700">Stage privately</text>
+<text x="408" y="247" font-size="20" fill="#d8e1f4" font-weight="400">Unique directory</text>
+<text x="408" y="276" font-size="20" fill="#d8e1f4" font-weight="400">Fixed payload path</text>
+<text x="700" y="245" font-size="32" fill="#70e1c4" font-weight="400">→</text>
+<rect x="740" y="164" width="300" height="145" rx="14" fill="#20314b"/>
+<text x="758" y="205" font-size="22" fill="#70e1c4" font-weight="700">Use and remove</text>
+<text x="758" y="247" font-size="20" fill="#d8e1f4" font-weight="400">Await consumer</text>
+<text x="758" y="276" font-size="20" fill="#d8e1f4" font-weight="400">Clean up on exit</text>
+<text x="40" y="364" font-size="19" fill="#ffda96" font-weight="400">25 MiB provisional ceiling. Cancellation needs a cooperative source and consumer.</text>
+</svg>
