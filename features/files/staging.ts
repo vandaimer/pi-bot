@@ -14,8 +14,7 @@ export async function withStagedFile<T>(name:string,source:AsyncIterable<Uint8Ar
  signal:AbortSignal,consume:(file:StagedFile)=>Promise<T>,limit=maxFileBytes):Promise<T>{
  signal.throwIfAborted();
  if(!Number.isSafeInteger(limit)||limit<0||limit>maxFileBytes)throw Error('Invalid file limit');
- if(typeof name!=='string'||!name.trim()||name!==name.trim()||name==='.'||name==='..'||
-    /[\\/:\p{Cc}\p{Bidi_Control}]/u.test(name)||Buffer.byteLength(name)>255)throw Error('Invalid filename');
+ validateName(name);
  const dir=await mkdtemp(join(tmpdir(),'pibot-file-'));
  try{
   // The untrusted display name never becomes a host path or CLI operand.
@@ -38,4 +37,9 @@ export async function withStagedFile<T>(name:string,source:AsyncIterable<Uint8Ar
   signal.throwIfAborted();
   return result;
  }finally{await rm(dir,{recursive:true,force:true})}
+}
+
+export function validateName(name:string){
+ if(typeof name!=='string'||!name.isWellFormed()||!name.trim()||name!==name.trim()||name==='.'||name==='..'||
+    /[\\/:\p{Cc}\p{Bidi_Control}]/u.test(name)||Buffer.byteLength(name)>255)throw Error('Invalid filename');
 }
