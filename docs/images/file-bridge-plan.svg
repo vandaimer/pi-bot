@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="408" viewBox="0 0 1080 408" font-family="DejaVu Sans, sans-serif">
+<rect width="1080" height="408" rx="20" fill="#101827"/>
+<text x="40" y="44" font-size="17" fill="#70e1c4" font-weight="700">PIBOT   /   PR #26</text>
+<text x="40" y="94" font-size="36" fill="white" font-weight="700">File Bridge · acceptance plan</text>
+<text x="40" y="132" font-size="20" fill="#d8e1f4" font-weight="400">Target workflow  /  not yet connected</text>
+<rect x="40" y="164" width="300" height="145" rx="14" fill="#20314b"/>
+<text x="58" y="205" font-size="22" fill="#70e1c4" font-weight="700">Conversation</text>
+<text x="58" y="247" font-size="20" fill="#d8e1f4" font-weight="400">Paste or attach</text>
+<text x="58" y="276" font-size="20" fill="#d8e1f4" font-weight="400">in chat or thread</text>
+<text x="350" y="245" font-size="32" fill="#70e1c4" font-weight="400">→</text>
+<rect x="390" y="164" width="300" height="145" rx="14" fill="#20314b"/>
+<text x="408" y="205" font-size="22" fill="#70e1c4" font-weight="700">Bound Space</text>
+<text x="408" y="247" font-size="20" fill="#d8e1f4" font-weight="400">Use the file</text>
+<text x="408" y="276" font-size="20" fill="#d8e1f4" font-weight="400">inside the guest</text>
+<text x="700" y="245" font-size="32" fill="#70e1c4" font-weight="400">→</text>
+<rect x="740" y="164" width="300" height="145" rx="14" fill="#20314b"/>
+<text x="758" y="205" font-size="22" fill="#70e1c4" font-weight="700">Same conversation</text>
+<text x="758" y="247" font-size="20" fill="#d8e1f4" font-weight="400">See image inline</text>
+<text x="758" y="276" font-size="20" fill="#d8e1f4" font-weight="400">or download a file</text>
+<text x="40" y="364" font-size="19" fill="#ffda96" font-weight="400">Adds acceptance checks only. No runtime changes or new permissions.</text>
+</svg>
