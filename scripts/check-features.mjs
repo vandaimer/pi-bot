@@ -1,6 +1,6 @@
 // Exercise build-time web compositions in disposable copies of the shipping package.
 import {execFileSync} from 'node:child_process';
-import {globSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,symlinkSync,globSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -58,6 +58,36 @@ try{
  for(const path of paths)if(!shipped.includes(path))throw Error(`Missing packaged contribution: ${path}`);
  for(const path of new Set([...checks,...globSync(['test/*.test.ts','features/*/tests/*.test.ts'],{cwd:root})])){
   if(!readFileSync(join(intact,path),'utf8').trim())throw Error(`Empty packaged test: ${path}`);
+ }
+ // Remove a whole cross-facet feature, not just its UI. Strip registration
+ // lines only in the explicit bridge allowlist; never rewrite core or tests.
+ const modules=[join(root,'node_modules'),join(root,'../node_modules')].find(dir=>
+  existsSync(join(dir,'typescript/bin/tsc'))&&existsSync(join(dir,'@earendil-works/pi-roam/package.json')));
+ if(!modules)throw Error('Use the pinned host and TypeScript from .github/ci');
+ const legacy=new Set(['browser','previews']);
+ const features=globSync('features/*',{cwd:root,withFileTypes:true}).filter(entry=>entry.isDirectory())
+  .map(entry=>entry.name).filter(name=>!legacy.has(name)&&!paths.includes(`features/${name}/web.tsx`));
+ for(const name of features){
+  if(!/^[a-z][a-z0-9-]*$/.test(name))throw Error(`Invalid feature folder: ${name}`);
+  const reduced=unpack(`without-${name}`);
+  rmSync(join(reduced,'features',name),{recursive:true});
+  let removed=0;
+  for(const file of ['features-contract.ts','features-server.ts','features-worker.ts','features-actions.ts','features-adapter.ts',bridge]){
+   const path=join(reduced,file);
+   const lines=readFileSync(path,'utf8').split('\n');
+   const kept=lines.filter(line=>!line.endsWith(`// @feature ${name}`));
+   removed+=lines.length-kept.length;
+   writeFileSync(path,kept.join('\n'));
+  }
+  if(!removed)throw Error(`No bridge registrations for ${name}`);
+  console.log('Removed feature:',name);
+  const options={cwd:reduced,stdio:'inherit'};
+  const link=join(reduced,'node_modules');
+  symlinkSync(modules,link,'dir');
+  try{execFileSync(process.execPath,[join(modules,'typescript/bin/tsc'),'--project','tsconfig.json','--strict','--noEmit'],options)}
+  finally{rmSync(link)}
+  execFileSync('pi-roam',['plugin','check','.'],options);
+  execFileSync('npm',['test'],options);
  }
  const lines=readFileSync(join(intact,bridge),'utf8').split('\n');
  const slots=contributions(lines,shipped);

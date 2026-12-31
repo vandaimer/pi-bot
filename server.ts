@@ -1,3 +1,5 @@
+import {featureAccess} from './feature-access.ts';
+import {installServerFeatures} from './features-server.ts';
 import {pluginFile} from '@earendil-works/chord/plugins';
 import {choice} from './choice.ts';
 import {allow,contribute,untilAborted,constant,defineFacet,deny} from '@earendil-works/pi-roam/v1';
@@ -21,12 +23,12 @@ export default defineFacet(host=>{
  const fence=sessionFence();
  fence.remember(pin.session);
  function reload(){
-  app.dispose();pin=policy(pluginFile('desktop.mjs'));saved=choice();app=runtime(pin,execute,saved);fence.remember(pin.session);
+  clearFeatures();app.dispose();pin=policy(pluginFile('desktop.mjs'));saved=choice();app=runtime(pin,execute,saved);fence.remember(pin.session);
  }
  const sessions=recovery(()=>disposed?undefined:pin,(session,generation)=>{
   // Do not automatically unlink a missing, unsafe or unrelated consent file.
   // A confirmed removal still invalidates all capabilities of this runtime.
-  if(saved.read()===null||!wizard.revoke(session,generation)){app.dispose();return false}
+  if(saved.read()===null||!wizard.revoke(session,generation)){clearFeatures();app.dispose();return false}
   reload();return true;
  });
  function check(ctx:Ctx<PiRoamPrincipal>){
@@ -35,6 +37,7 @@ export default defineFacet(host=>{
    return things.archivedOf({workspaces:[session as SessionId]},ctx);
   },ctx.abortSignal);
  }
+ const clearFeatures=installServerFeatures(host,featureAccess(()=>({app,pin,disposed}),check));
  async function inspect(ctx:Ctx<PiRoamPrincipal>){
   const start=pin,status=await check(ctx);
   if(!pin.session)return wizard.list();
@@ -63,7 +66,7 @@ export default defineFacet(host=>{
  }}),{admit:admitOwner,untraced:true});
  contribute(host,pibot.id('preview-lifetime'),self=>{
   self.contribute(SessionRemoved,async session=>{wizard.sessionRemoved(session);sessions.removed(session)});
-  self.onLive(async ctx=>{try{await untilAborted(ctx)}finally{disposed=true;app.dispose()}});
+  self.onLive(async ctx=>{try{await untilAborted(ctx)}finally{disposed=true;clearFeatures();app.dispose()}});
  });
  host.serve(preview,(_params,_principal,{session})=>({forward:(args,ctx)=>app.forward(session,args,ctx.abortSignal)}),
   {admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});

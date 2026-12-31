@@ -1,4 +1,4 @@
-import {CardBinding,CardGeneration,CardRequest,CardResponse,browserAddress,browserRequest,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
+import {actionFields,responseFields,CardBinding,CardGeneration,CardRequest,CardResponse,browserAddress,browserRequest,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
 import {lit,arr,int,method,obj,oneOf,opt,Server,SessionId,str,type Static} from '@earendil-works/pi-roam/v1';
 import {toolSwitches} from '@earendil-works/pi-roam/v1/harness';
 import {pibot} from './plugin.ts';
@@ -30,8 +30,8 @@ export const live=pibot.remote('space-live',{
 });
 export {PreviewRequest,PreviewResponse};
 // One agent tool; keep the two wire contracts strict and independent.
-export const Act=obj({browser:opt(browserAddress),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
-export const ActResult=obj({state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
+export const Act=obj({...actionFields,browser:opt(browserAddress),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
+export const ActResult=obj({...responseFields,state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
 export const preview=pibot.remote('space-preview',{
  version:2,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
  methods:{forward:method(PreviewRequest,PreviewResponse)}

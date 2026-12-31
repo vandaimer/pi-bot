@@ -51,3 +51,10 @@ export function filePlan(job:FileJob){
  }
  return {input,program,decode,limit:put?4096:encodedLimit+4096};
 }
+
+// The adapter supplies a validated, pinned reference and detected stdin flag.
+export function guestPlan(job:FileJob,ref:string,stdin:string){
+ const response=filePlan(job);
+ return {args:['sb','exec',stdin,'--cwd','/home/cua',ref,'--','/usr/bin/timeout','-k','2','60','/usr/bin/python3','-I','-c',response.program],
+  input:response.input,ms:66000,response};
+}

@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const bridge='features-web.tsx';
-const bridges=new Set([bridge,'features-contract.ts','features-worker.ts','features-server.ts']);
+const bridges=new Set([bridge,'features-contract.ts','features-worker.ts','features-server.ts','features-actions.ts','features-adapter.ts']);
 const feature=(path:string)=>/^features\/([^/]+)\//.exec(path)?.[1];
 const slotDependencies=new Set(['react','react/jsx-runtime','panel.module.css']);
 
@@ -37,7 +37,9 @@ function* imports(source:string){
 // Facet entry points are also checked independently of current registrations.
 function facet(path:string){
  const name=path.replace(/^features\/[^/]+\//,'').replace(/^features-/,'');
- if(name==='web.tsx')return 'web';
+ if(path==='features-adapter.ts')return 'server';
+ if(path==='features-actions.ts')return 'worker';
+ if(name==='web.tsx'||path.endsWith('/card.tsx'))return 'web';
  if(name==='contract.ts')return 'contract';
  if(name==='server.ts')return 'server';
  if(name==='worker.ts')return 'worker';
@@ -48,6 +50,20 @@ function runtimeFacet(to:string){
  return /^@earendil-works\/pi-roam\/v1\/(server|worker|web)(?:\/|$)/.exec(to)?.[1]??facet(to);
 }
 
+// Removal fixtures can drop registration lines, never an implementation.
+// Extend these deliberately small forms with a negative fixture when needed.
+function registration(file:string,line:string,name:string){
+ const code=line.slice(0,line.lastIndexOf('// @feature')).trim();
+ if(/^import (?:\* as \w+|\{[\w, ]+\}) from '[^']+';$/.test(code))return code.includes(`'./features/${name}/`);
+ if(file==='features-contract.ts')return /^\.\.\.\w+\.\w+,$/.test(code);
+ if(file==='features-server.ts')return /^\w+\(host,access\),$/.test(code);
+ if(file===bridge)return /^\w+\(self,kind\);$/.test(code);
+ if(file==='features-worker.ts')return /^(?:\w+,|const \w+=\w+\(host\);|\.\.\.\w+\(api,ctx\),)$/.test(code);
+ if(file==='features-adapter.ts')return /^(?:\|\w+|if\(job\.kind==='\w+'(?:\|\|job\.kind==='\w+')*\)return \w+\(job,ref,stdin\);)$/.test(code);
+ if(file==='features-actions.ts')return /^(?:\w+\?:\(name:string\)=>Promise<Result>;|input\.(\w+)===undefined\?undefined:\(\)=>actions\.\1\?\.\(input\.\1!\)\?\?invalid,)$/.test(code);
+ return false;
+}
+
 function violations(sources:Record<string,string>){
  const errors:string[]=[];
  const graph=new Map<string,string[]>();
@@ -55,11 +71,22 @@ function violations(sources:Record<string,string>){
   const edges:string[]=[];
   graph.set(file,edges);
   const from=feature(file);
+  if(bridges.has(file))for(const line of source.split('\n')){
+   const tag=/\/\/ @feature ([\w-]+)$/.exec(line);
+   if(tag&&!registration(file,line,tag[1]))errors.push(`${file} tagged implementation, not a registration: ${line}`);
+  }
+  // The graph alone cannot catch a handler pasted directly into a core file.
+  if(!from&&!bridges.has(file)&&!file.includes('/')&&/\b(?:attachment|guestPath|sourceProof|attachmentBytes|resolveSent|fileReceipt|filePlan|FileJob|DeliveredFile|OwnerFile|deliveryTool|outbox|attachment_unavailable|delivery_unavailable)\b|['"](?:upload|download|deliver|space-attachments|attachment-claims|space-delivery|space-receipt)['"]/.test(source))
+   errors.push(`${file} owns file feature behavior`);
+  if(!bridges.has(file)&&/\/\/ @feature [\w-]+\s*$/m.test(source))errors.push(`${file} cannot opt out of removal checks`);
   for(const {spec,typeOnly} of imports(source)){
    const to=spec.startsWith('.')?join(dirname(file),spec):spec;
    // Ownership applies even to types. Runtime reachability does not.
    if(feature(to)&&feature(to)!==from&&!bridges.has(file))errors.push(`${file} bypasses composition: ${to}`);
    if(feature(to)&&to.endsWith('/web.tsx')&&file!==bridge&&feature(to)!==from)errors.push(`${file} cannot compose web slots`);
+   if(from==='files'&&!file.includes('/tests/')&&!typeOnly&&!feature(to)&&!isBuiltin(to)&&!to.startsWith('@earendil-works/pi-roam/v1')&&to!=='react'&&to!=='plugin.ts')
+    errors.push(`${file} imports core capability ${to}`);
+   if(from==='files'&&!file.includes('/tests/')&&!typeOnly&&['node:child_process','child_process'].includes(to))errors.push(`${file} bypasses the gate`);
    if(from&&bridges.has(to))errors.push(`${file} imports composition: ${to}`);
    if(to===bridge&&file!=='web.tsx')errors.push(`${file} cannot load web contributions`);
    if(!typeOnly)edges.push(to);
@@ -81,7 +108,7 @@ function violations(sources:Record<string,string>){
  for(const entry of graph.keys()){
   const side=facet(entry);
   if(!side)continue;
-  const slot=side==='web'&&feature(entry);
+  const slot=side==='web'&&entry.endsWith('/web.tsx')&&feature(entry);
   const seen=new Set<string>();
   function visit(file:string,path:string[]){
    if(seen.has(file))return;
@@ -162,4 +189,14 @@ test('shared policy, slot helpers and type-only back edges are allowed',()=>{
    // import 'node:http'
    const example="require('node:fs')";`,
  }),[]);
+});
+
+
+test('file integration cannot migrate back to core or spawn outside the shared gate',()=>{
+ assert.match(violations({'features-server.ts':'const load=async()=>readFile(path); // @feature files'}).join(' '),/tagged implementation/);
+ for(const source of ["const x=attachmentBytes(path)","const x='space-attachments'","const x={guestPath:path}"])
+  assert.match(violations({'server.ts':source}).join(' '),/owns file feature/);
+ for(const dep of ['../../adapter.ts','../../runtime.ts','node:child_process'])
+  assert.match(violations({'features/files/server.ts':`import '${dep}'`}).join(' '),/core capability|bypasses the gate/);
+ assert.match(violations({'worker.ts':'run(); // @feature files'}).join(' '),/cannot opt out/);
 });

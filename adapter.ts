@@ -1,4 +1,4 @@
-import {filePlan,browserUrl} from './features-server.ts';
+import {type ExtensionPlan,featurePlan,browserUrl} from './features-adapter.ts';
 import {choice} from './choice.ts';
 import {checkSpace} from './inventory.ts';
 import {cuaEnv,execFlag} from './cua-cli.ts';
@@ -48,7 +48,7 @@ export function policy(helper=''){
  return {session:pin.session,generation:pin.generation,refresh,status,match:()=>status()==='ready'};
 }
 // All CLI options are trusted constants. Guest scripts travel over stdin only.
-export function plan(job:Job,output='',ref=spaceRef,stdin:'--stdin'|'-i'='--stdin'){
+export function plan(job:Job,output='',ref=spaceRef,stdin:'--stdin'|'-i'='--stdin'):ExtensionPlan{
  if(!validRef(ref))throw Error('Unbound Space');
  if(job.kind==='browser'){
   const url=browserUrl(job.url);
@@ -57,11 +57,7 @@ export function plan(job:Job,output='',ref=spaceRef,stdin:'--stdin'|'-i'='--stdi
  }
  const args=['sb'];
  if(job.kind==='screen')return {args:[...args,'screenshot',ref,'-o',output],input:'',ms:15000};
- if(job.kind==='upload'||job.kind==='download'){
-  const file=filePlan(job);
-  return {args:[...args,'exec',stdin,'--cwd','/home/cua',ref,'--','/usr/bin/timeout','-k','2','60','/usr/bin/python3','-I','-c',file.program],
-   input:file.input,ms:66000,file};
- }
+ if(job.kind!=='act')return featurePlan(job,ref,stdin);
  const seconds=job.seconds??30;
  if(!Number.isInteger(seconds)||seconds<1||seconds>120||!job.command.trim()||job.command.length>32768||job.command.includes('\0'))throw Error('Invalid request');
  return {args:[...args,'exec',stdin,'--cwd','/home/cua',ref,'--','/usr/bin/timeout','-k','2',String(seconds),'/bin/bash','--noprofile','--norc','-s'],input:job.command+'\n',ms:(seconds+6)*1000};
@@ -76,16 +72,16 @@ function cli(spec:ReturnType<typeof plan>,signal:AbortSignal):Promise<Reply>{
   const cancel=(why:string)=>{if(reason)return;reason=why;child.kill('SIGTERM');force=setTimeout(()=>child.kill('SIGKILL'),1500)};
   const abort=()=>cancel('revoked');signal.addEventListener('abort',abort,{once:true});
   const timer=setTimeout(()=>cancel('timeout'),spec.ms);
-  function collect(dest:Buffer[],chunk:Buffer){total+=chunk.length;if(total>(spec.file?.limit??131072))cancel('output-limit');else dest.push(chunk)}
+  function collect(dest:Buffer[],chunk:Buffer){total+=chunk.length;if(total>(spec.response?.limit??131072))cancel('output-limit');else dest.push(chunk)}
   child.stdout.on('data',b=>collect(out,b));child.stderr.on('data',b=>collect(err,b));
   child.on('error',()=>{reason='transport-error'});
   child.stdin.on('error',()=>cancel('input-error'));
   child.on('close',code=>{
    clearTimeout(timer);clearTimeout(force);signal.removeEventListener('abort',abort);
    if(reason||code===null){resolve(empty(reason||'transport-error'));return}
-   if(spec.file){
+   if(spec.response){
     if(code===124){resolve(empty('timeout'));return}
-    const data=code===0?spec.file.decode(Buffer.concat(out).toString('utf8')):undefined;
+    const data=code===0?spec.response.decode(Buffer.concat(out).toString('utf8')):undefined;
     resolve(data===undefined?empty('transfer-failed'):{...empty('finished'),exitCode:0,data});return;
    }
    if(spec.browser){resolve({...empty(code===0?'finished':'browser-unconfirmed'),exitCode:code});return}

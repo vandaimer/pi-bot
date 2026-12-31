@@ -1,3 +1,4 @@
+import {existsSync} from 'node:fs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {empty,gate} from '../gate.ts';
@@ -55,16 +56,33 @@ test('transport errors never include host diagnostics',async()=>{
 });
 test('worker registers only main-agent Space tools',async t=>{
  const {registerHooks}=await import('node:module');
- const stub=`export const HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},browser:x=>{record.calls.push(x);return record.reply},act:x=>{record.calls.push(x);return record.reply}}});`;
+ const stub=`export const conversationKey=String,constant=x=>x,allow=x=>x,deny=x=>x,claims={},sourceProof={},attachments={},inputAuthor=x=>x?.author,inputMentions=x=>x?.mentions??[],topLevel=api=>!api.owner,HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===attachments?{send:file=>{record.sent=file;return {state:'finished',guestPath:'/tmp/copy'}}}:kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},browser:x=>{record.calls.push(x);return record.reply},act:x=>{record.calls.push(x);return record.reply}}});`;
  const url='data:text/javascript,'+encodeURIComponent(stub);
- const hooks=registerHooks({resolve(specifier,context,next){if((specifier.startsWith('@earendil-works/')||specifier==='./contract.ts')&&context.parentURL===new URL('../worker.ts',import.meta.url).href)return {url,shortCircuit:true};return next(specifier,context)}});
- let guard;
- t.after(()=>hooks.deregister());(await import('../worker.ts')).default({},{contribute:(_,extensions)=>{guard=extensions[0]}});
+ const hooks=registerHooks({resolve(specifier,context,next){if((specifier.startsWith('@earendil-works/')||specifier==='./contract.ts')&&['../worker.ts','../features/files/worker.ts'].some(p=>context.parentURL===new URL(p,import.meta.url).href))return {url,shortCircuit:true};return next(specifier,context)}});
+ let guard,claims;
+ t.after(()=>hooks.deregister());(await import('../worker.ts')).default({serve:(_,make)=>{claims=make()}},{contribute:(_,extensions)=>{guard=extensions[0]}});
  const {agentState}=await import('../worker.ts');
  assert.deepEqual(agentState({state:'stopped',activity:'idle'}),{state:'manual_control',activity:'idle'});
  for(const state of ['enabled','disabled','unavailable','revoked','busy'])assert.equal(agentState({state}).state,state);
+ const withFiles=existsSync(new URL('../features/files/',import.meta.url));
  const {record}=await import(url);assert.deepEqual(record.scopes,['main']);
  assert.deepEqual(record.tools.map(tool=>[tool.name.replace('pibot__space__tools__',''),tool.scope]),[['status','main'],['screen','main'],['act','main']]);
+ if(!withFiles){
+  assert.equal(claims,undefined);
+  assert.doesNotMatch(record.tools[2].description,/attachment|guestPath/);
+  assert.doesNotMatch(record.settings.instructions,/__deliver/);
+  assert.equal((await record.tools[2].execute({attachment:'deadbeef-x'},{})).state,'invalid_action');
+ }else await t.test('send only from the latest local person input, not parent history or subagents',async()=>{
+  const subject={machine:'this',path:'/uploads/chat/deadbeef-x'};
+  const message={id:42,conversationId:'side',author:{kind:'person'},mentions:[{type:'pi.files.file',subject,outcome:'expanded'}]};
+  const run=(items,owner=false)=>record.tools[2].execute({attachment:'deadbeef-x'},
+   {conversationId:'side',owner,commit:f=>f({scanEntries:(_,limit,cursor=0)=>({items:items.slice(cursor,cursor+limit),next:cursor+limit<items.length?cursor+limit:undefined})})},{});
+  assert.equal((await run([{...message,conversationId:'parent'}])).state,'attachment_unavailable');
+  assert.equal((await run([message],true)).state,'attachment_unavailable');
+  assert.equal((await run([{...message,mentions:[]},message])).state,'attachment_unavailable');
+  assert.equal(record.sent,undefined);
+  assert.equal((await run([...Array(101).fill({}),message])).guestPath,'/tmp/copy');assert.deepEqual(Object.keys(record.sent),['ticket']);assert.equal((await claims.take(record.sent)).source,undefined);
+ });
  const policy=guard.hooks[0].beforeTool,render=guard.sections[0];
  await t.test('both prompt paths translate control states into practical guidance',async()=>{
   record.state='unavailable';

@@ -1,5 +1,5 @@
 import { guidance, commandHint, interruptionHint } from './worker-guidance.ts';
-import { dispatch, forwardHint } from './features-worker.ts';
+import { installWorkerFeatures,dispatch, forwardHint } from './features-worker.ts';
 import { agentKind, agentTool, defineFacet, lit, obj, opt, str } from '@earendil-works/pi-roam/v1';
 import {
   chord,
@@ -27,7 +27,8 @@ const Result = obj({ state: str(), image: opt(obj({ type: lit('image'), data: st
 const namespace = agentKind(Tools.name);
 const permitted = new Set<string>([CODEMODE_TOOL_NAME, ...names.map((name) => agentTool(Tools.name, name))]);
 const messages = guidance(namespace);
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+  const featureActions=installWorkerFeatures(host);
   // A namespace's instructions are only returned on discovery. Render the routing
   // rule before tool selection and independently gate direct AND nested calls.
   self.contribute(HarnessPlugins, [
@@ -103,7 +104,7 @@ export default defineFacet((_host, self) => {
       description: messages.actDescription,
       parameters: Act,
       structuredOutputSchema: ActResult,
-      execute: async (input, _api, context) => {
+      execute: async (input, api, context) => {
         // A fresh read answers who has control now, not why the operation stopped.
         // Never rerun a command or return a stale result to obtain this information.
         async function interruption(state: string) {
@@ -125,6 +126,7 @@ export default defineFacet((_host, self) => {
         }
         return answered(
           await dispatch(input, {
+            ...featureActions(api,context),
             browser: async (args) =>
               withCommandHint(
                 await chord(async (ctx) => (await ctx.get(space, {})).browser(args, ctx), context),
