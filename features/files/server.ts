@@ -1,17 +1,33 @@
 import type {EntryId} from '@earendil-works/pi-durable';
 import {allow,constant,deny,type FacetHost,type PiRoamPrincipal} from '@earendil-works/pi-roam/v1';
-import {Things} from '@earendil-works/pi-roam/v1/server';
+import {Things,admitOwner} from '@earendil-works/pi-roam/v1/server';
 import {AgentConversation} from '@earendil-works/pi-roam/v1/sessions';
 import type {FeatureAccess} from '../../feature-access.ts';
-import {claims,attachments} from './contract.ts';
+import {claims,attachments,delivery,receipt} from './contract.ts';
 import {attachmentBytes} from './attachment.ts';
 import {resolveSent} from './provenance.ts';
 import {MachineConnections} from '@earendil-works/pi-roam/v1/server/environments';
 import {ThisDevice,type MachineId} from '@earendil-works/pi-roam/v1/environments';
 import {INPUT_ENTRY} from '@earendil-works/pi-roam/v1/harness';
 import {withTicks,callerKeyOf,type ThingId} from '@earendil-works/pi-roam/v1';
+import {deliveries} from './delivery.ts';
 
 export function registerFiles(host:FacetHost<PiRoamPrincipal>,access:FeatureAccess){
+ const outbox=deliveries();
+ host.serve(delivery,(_params,_principal,{session})=>({prepare:async({path},ctx)=>{
+  const denied={state:'delivery_unavailable'};
+  // No asynchronous preparation: runtime.run performs the forced probe.
+  const lease=await access.acquire(session,ctx,false);
+  if(!lease)return denied;
+  if(!lease.valid())return {state:lease.state==='enabled'?'revoked':lease.state};
+  const result=await lease.run(path===undefined?{kind:'screen'}:{kind:'download',path});
+  if(result.state!=='finished')return {state:result.state};
+  if(!lease.valid())return denied;
+  try{return {state:'finished',receipt:outbox.put(session,path,result.data)}}catch{return denied}
+ }}),{admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
+ host.serve(receipt,()=>({read:({session,id,index},ctx)=>
+  outbox.authorizedPart(session,id,index,()=>access.live(session,ctx))
+ }),{admit:admitOwner,untraced:true});
  let importing=false;
  host.serve(attachments,(_params,_principal,{session},self)=>{
   const keep=self.registry(MachineConnections);
@@ -45,4 +61,5 @@ export function registerFiles(host:FacetHost<PiRoamPrincipal>,access:FeatureAcce
    }catch{return denied}finally{importing=false}
   }};
  },{admit:(_params,p)=>constant(p.kind==='worker'?allow({session:p.session}):deny('Worker only')),untraced:true});
+ return outbox.clear;
 }

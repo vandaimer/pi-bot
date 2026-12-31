@@ -2,7 +2,7 @@
 // This is an onboarding test. Never grant access, send input or invoke a real VM.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {globSync,existsSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {delimiter,dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -41,6 +41,9 @@ try{
  assert.equal(login.hostname,'127.0.0.1');
  phase='Chromium launch';
  browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,headless:true,args:['--disable-background-networking']});
+ for(const path of globSync('features/*/tests/*.browser.mjs',{cwd:root})){
+  phase=path;await (await import(new URL('../'+path,import.meta.url))).check(browser,src);
+ }
  const page=await browser.newPage({viewport:{width:1270,height:800}});
  await page.route('**/*',route=>{
   const url=new URL(route.request().url());

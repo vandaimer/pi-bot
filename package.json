@@ -24,6 +24,8 @@
     "/*.tsx",
     "/features/*/web.tsx",
     "/features/previews/*.tsx",
+    "/features/files/*.tsx",
+    "/features/*/tests/*.browser.mjs",
     "/features/previews/*.module.css",
     "/panel.module.css",
     "/plugin.json",

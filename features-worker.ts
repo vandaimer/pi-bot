@@ -1,7 +1,7 @@
 import type {Context,FacetHost,PiRoamPrincipal} from '@earendil-works/pi-roam/v1';
 import type {CodeModeTool} from '@earendil-works/pi-roam/v1/worker/harness';
 export {dispatch,forwardHint,previewGuidance} from './features-actions.ts';
-import {installFiles} from './features/files/worker.ts'; // @feature files
+import {installFiles,deliveryTool} from './features/files/worker.ts'; // @feature files
 import {guidance} from './features/files/guidance.ts'; // @feature files
 
 type Guide={action:string;description:string;direction?:(namespace:string)=>string;blocked?:string};
@@ -22,3 +22,9 @@ export function installWorkerFeatures(host:FacetHost<PiRoamPrincipal>){
   ...files(api,ctx), // @feature files
  });
 }
+
+import type {HarnessTool} from '@earendil-works/pi-roam/v1/worker/harness';
+type DirectFeature={verb:string;build:(name:string,can:(name:'act'|'screen')=>boolean,wait:(ctx:Context)=>Promise<void>)=>HarnessTool};
+export const directFeatures:DirectFeature[]=[
+ deliveryTool, // @feature files
+];

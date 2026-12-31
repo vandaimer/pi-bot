@@ -56,7 +56,7 @@ test('transport errors never include host diagnostics',async()=>{
 });
 test('worker registers only main-agent Space tools',async t=>{
  const {registerHooks}=await import('node:module');
- const stub=`export const conversationKey=String,constant=x=>x,allow=x=>x,deny=x=>x,claims={},sourceProof={},attachments={},inputAuthor=x=>x?.author,inputMentions=x=>x?.mentions??[],topLevel=api=>!api.owner,HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===attachments?{send:file=>{record.sent=file;return {state:'finished',guestPath:'/tmp/copy'}}}:kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},browser:x=>{record.calls.push(x);return record.reply},act:x=>{record.calls.push(x);return record.reply}}});`;
+ const stub=`export const Delivery={},delivery={},until=async state=>{record.waited=true;state.value={kind:'live'}},withTicks=x=>record.lost?undefined:x,managedPart=()=>({}),againWhen=()=>{},thingHarness=(_,__,run)=>{record.disabled=[];record.tools=run([{ref:{state:record.ref={value:{kind:'live'}},disabled:{value:record.disabled}}}]).tools},conversationKey=String,constant=x=>x,allow=x=>x,deny=x=>x,claims={},sourceProof={},attachments={},inputAuthor=x=>x?.author,inputMentions=x=>x?.mentions??[],topLevel=api=>!api.owner,HarnessPlugins={},CODEMODE_TOOL_NAME='codemode',defineExtension=x=>x,hook=(_,x)=>x,ToolTask={},section=(_,x)=>x,agentKind=()=>"pibot__space__tools",agentTool=(_,name)=>'pibot__space__tools__'+name,defineFacet=f=>f,defineTool=t=>t,record={tools:[],scopes:[]},preview={},Act={},ActResult={},Tools={},names=['status','screen','act'],Command={},Output={},Status={},space={},switchedTools=(_,__,tools)=>record.tools.push(...tools),switchesTools=(_,__,settings)=>{record.settings=settings;record.scopes.push(settings.scope)},obj=()=>({}),lit=obj,str=obj,opt=obj,answered=x=>x,chord=f=>f({get:kind=>kind===delivery?{prepare:()=>record.failure?{}:({receipt:{id:'ticket',name:'test.png',bytes:12}})}:kind===attachments?{send:file=>{record.sent=file;return {state:'finished',guestPath:'/tmp/copy'}}}:kind===preview?{forward:x=>x.port===8765?{state:'unsupported_port',links:[]}:x.port===8000?{state:'http_unavailable',links:[]}:{forward:x}}:{status:()=>{if(record.offline)throw Error('private details');return {state:record.state}},browser:x=>{record.calls.push(x);return record.reply},act:x=>{record.calls.push(x);return record.reply}}});`;
  const url='data:text/javascript,'+encodeURIComponent(stub);
  const hooks=registerHooks({resolve(specifier,context,next){if((specifier.startsWith('@earendil-works/')||specifier==='./contract.ts')&&['../worker.ts','../features/files/worker.ts'].some(p=>context.parentURL===new URL(p,import.meta.url).href))return {url,shortCircuit:true};return next(specifier,context)}});
  let guard,claims;
@@ -66,7 +66,26 @@ test('worker registers only main-agent Space tools',async t=>{
  for(const state of ['enabled','disabled','unavailable','revoked','busy'])assert.equal(agentState({state}).state,state);
  const withFiles=existsSync(new URL('../features/files/',import.meta.url));
  const {record}=await import(url);assert.deepEqual(record.scopes,['main']);
- assert.deepEqual(record.tools.map(tool=>[tool.name.replace('pibot__space__tools__',''),tool.scope]),[['status','main'],['screen','main'],['act','main']]);
+ assert.deepEqual(record.tools.map(tool=>[tool.name.replace('pibot__space__tools__',''),tool.scope]),[['status','main'],['screen','main'],['act','main'],...(withFiles?[['deliver','main']]:[])]);
+ await t.test('each existing tool uses its own live switch even without optional features',async()=>{
+  for(const name of ['screen','act','status']){
+   const tool=record.tools.find(item=>item.name.endsWith('__'+name));
+   record.disabled.push(name);
+   await assert.rejects(tool.execute({},{}),/no longer available/);
+   record.disabled.pop();
+  }
+ });
+ if(withFiles)await t.test('delivery is direct, carries only a receipt and respects both switches',async()=>{
+  const send=record.tools[3];assert.deepEqual(send.callers,['model']);assert.equal(send.direct,true);
+  assert.deepEqual((await send.execute({},{})).details,{id:'ticket',name:'test.png',bytes:12});
+  await assert.rejects(send.execute({},{owner:true}));
+  record.ref.value={kind:'loading'};await record.tools[0].execute({},{});assert.ok(record.waited);
+  record.lost=true;await assert.rejects(send.execute({},{}));record.lost=false;
+  record.failure=true;await assert.rejects(send.execute({},{}));record.failure=false;
+  record.disabled.push('screen');await assert.rejects(send.execute({},{}));record.disabled.pop();
+  record.disabled.push('act');await assert.rejects(send.execute({path:'/tmp/test'},{}));
+  await assert.rejects(record.tools[2].execute({command:'pwd'},{}));record.disabled.pop();
+ });
  if(!withFiles){
   assert.equal(claims,undefined);
   assert.doesNotMatch(record.tools[2].description,/attachment|guestPath/);
