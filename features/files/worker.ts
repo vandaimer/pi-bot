@@ -1,8 +1,8 @@
 import {type Context,type FacetHost,type PiRoamPrincipal,type Static,allow,deny,constant} from '@earendil-works/pi-roam/v1';
 import {conversationKey,inputAuthor,inputMentions} from '@earendil-works/pi-roam/v1/harness';
 import {chord} from '@earendil-works/pi-roam/v1/worker';
-import {type CodeModeTool,topLevel} from '@earendil-works/pi-roam/v1/worker/harness';
-import {claims,sourceProof,attachments} from './contract.ts';
+import {type CodeModeTool,topLevel,defineTool} from '@earendil-works/pi-roam/v1/worker/harness';
+import {claims,sourceProof,attachments,Delivery,delivery} from './contract.ts';
 import {grants} from './provenance.ts';
 import {sentFile} from './mentions.ts';
 
@@ -36,3 +36,22 @@ export function installFiles(host:FacetHost<PiRoamPrincipal>){
     },
   });
 }
+
+// Only a model call retains a settled receipt in the originating transcript.
+export const deliveryTool={
+ verb:'deliver',
+ build(name:string,can:(tool:'screen'|'act')=>boolean,wait:(ctx:Context)=>Promise<void>){
+  return defineTool({
+   name,direct:true,callers:['model'],scope:'main',parameters:Delivery,
+   description:'Only on explicit request to share a file or screenshot in the linked PiBot chat. Give an absolute guest path, or omit path for a fresh screenshot. Owner-only, last four files, 15 minutes. Never send secrets. Do not retry automatically.',
+   execute:async(args,api,context)=>{
+    const allowed=()=>can('act')&&(args.path!==undefined||can('screen'));
+    await wait(context);
+    if(!await topLevel(api,context)||!allowed())throw Error('Delivery unavailable');
+    const result=await chord(async ctx=>(await ctx.get(delivery,{})).prepare(args,ctx),context);
+    if(!result.receipt||!allowed())throw Error('Delivery unconfirmed. Do not retry automatically.');
+    return {output:[{type:'text' as const,text:'Prepared an owner-only file card for 15 minutes (last four files).'}],details:result.receipt};
+   },
+  });
+ },
+};

@@ -1,7 +1,7 @@
 import {Panel} from './desktop-panel.tsx';
 import {SpacePicker} from './space-picker.tsx';
 import {pickerView} from './picker-view.ts';
-import {Agents,SpaceGuide,CardList} from './features-web.tsx';
+import {installWebFeatures,Agents,SpaceGuide,CardList} from './features-web.tsx';
 import {workspaceView} from './workspace-view.ts';
 import {inspectionFailure} from './connection.ts';
 import {SegmentedControl} from '@earendil-works/elanor-react';
@@ -18,6 +18,7 @@ import {pibot} from './plugin.ts';
 const pane=plugin('pibot.space').sidePart<undefined>('desktop');
 const messages=pibot.messages({en:{app:'PiBot',title:'PiBot Space',tools:'PiBot',note:'Only the local Space bound to this session.',hidden:'PiBot disabled',status:'Status',screen:'Observe Space',act:'Execute in Space and forward local ports'}});
 export default defineFacet((_host,self)=>{
+ installWebFeatures(self,Tools.name);
  appView(self,{id:PiBotApp,title:messages.message('app'),icon:TerminalIcon,component:Computer});
  homePart(self,{slot:'tile',part:pibot.id('home-tile'),component:Tile});
  switchesPage(self,Tools,{makeRow:CheckRow,icon:TerminalIcon,title:messages.message('tools'),switches:names,note:messages.message('note'),hiddenLine:messages.message('hidden'),labels:{status:{label:messages.message('status')},screen:{label:messages.message('screen')},act:{label:messages.message('act')}}});

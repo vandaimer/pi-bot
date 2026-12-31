@@ -1,6 +1,6 @@
 import { guidance, commandHint, interruptionHint } from './worker-guidance.ts';
-import { installWorkerFeatures,dispatch, forwardHint } from './features-worker.ts';
-import { agentKind, agentTool, defineFacet, lit, obj, opt, str } from '@earendil-works/pi-roam/v1';
+import { installWorkerFeatures,directFeatures,dispatch, forwardHint } from './features-worker.ts';
+import { type Context,until,withTicks,agentKind, agentTool, defineFacet, lit, obj, opt, str } from '@earendil-works/pi-roam/v1';
 import {
   chord,
   CODEMODE_TOOL_NAME,
@@ -13,7 +13,7 @@ import {
   HarnessPlugins,
   answered,
   defineTool,
-  switchedTools,
+  type CodeModeTool,thingHarness,managedPart,againWhen,
   switchesTools,
 } from '@earendil-works/pi-roam/v1/worker/harness';
 import { preview, Act, ActResult, names, space, Status, Tools } from './contract.ts';
@@ -25,7 +25,7 @@ const Result = obj({ state: str(), image: opt(obj({ type: lit('image'), data: st
 // Only disabled means the authenticated worker is not the bound session. A stopped,
 // offline or unverified VM must never turn a host tool into a fallback.
 const namespace = agentKind(Tools.name);
-const permitted = new Set<string>([CODEMODE_TOOL_NAME, ...names.map((name) => agentTool(Tools.name, name))]);
+const permitted = new Set<string>([...directFeatures.map(f=>agentTool(Tools.name,f.verb)),CODEMODE_TOOL_NAME, ...names.map((name) => agentTool(Tools.name, name))]);
 const messages = guidance(namespace);
 export default defineFacet((host, self) => {
   const featureActions=installWorkerFeatures(host);
@@ -71,7 +71,7 @@ export default defineFacet((host, self) => {
     scope: 'main',
     seed: 'PiBot',
   });
-  switchedTools(self, Tools, [
+  const switched = [
     defineTool({
       scope: 'main',
       name: agentTool(Tools.name, 'status'),
@@ -145,5 +145,34 @@ export default defineFacet((host, self) => {
         );
       },
     }),
-  ]);
+  ] as const;
+  // One shared grant check for both code-mode actions and direct results.
+  let latest:string|undefined;
+  thingHarness(self,Tools,things=>{
+    const held=things.at(-1),token=latest=held?.thing;
+    const use=held&&withTicks(held.ref,'use');
+    if(!held||!use)return {};
+    const {ref}=held,disabled=use.disabled.value;
+    const wait=async(ctx:Context)=>{
+      if(ref.state.value.kind==='loading')await until(ref.state,state=>state.kind!=='loading',ctx);
+    };
+    const can=(name:typeof names[number])=>{
+      const live=ref.state.value.kind==='live'&&latest===token?withTicks(ref,'use'):undefined;
+      return !!live&&!live.disabled.value.includes(name);
+    };
+    function guarded(tool:CodeModeTool,name:typeof names[number]){
+      return {...tool,execute:async(...args:Parameters<typeof tool.execute>)=>{
+        await wait(args[2]);
+        if(!can(name))throw Error('PiBot tool no longer available');
+        return tool.execute(...args);
+      }};
+    }
+    const tools=switched.flatMap(tool=>{
+      const name=names.find(key=>agentTool(Tools.name,key)===tool.name);
+      if(!name)throw Error('Missing PiBot tool switch');
+      return disabled.includes(name)?[]:[guarded(tool,name)];
+    });
+    const direct=disabled.includes('act')?[]:directFeatures.map(f=>f.build(agentTool(Tools.name,f.verb),can,wait));
+    return {...managedPart(disabled),again:againWhen([use.disabled],off=>off.join(',')),tools:[...tools,...direct]};
+  });
 });
