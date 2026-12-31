@@ -30,3 +30,13 @@ test('replacement, cancellation and disposal invalidate gate access',async()=>{
   assert.equal((await lease.run({kind:'screen'})).state,'revoked');assert.equal(f.calls,0);
  }
 });
+
+test('a transient identity failure invalidates an existing lease, even after recovery',async()=>{
+ let ready=true;
+ const f=fixture();
+ const agent=gate('bound',()=>ready,async()=>empty('finished'));
+ f.current.app={agent,run:agent.run};
+ const lease=await f.access.acquire('bound',{});assert.ok(lease?.valid());
+ ready=false;assert.equal(await f.access.live('bound',{}),false);
+ ready=true;assert.equal(lease.valid(),false);
+});

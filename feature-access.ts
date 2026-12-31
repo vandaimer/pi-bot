@@ -14,11 +14,14 @@ export function featureAccess(current:()=>Current,check:(ctx:Context)=>Promise<s
   if(disposed||session!==pin.session||await check(ctx)!=='live'||app!==current().app)return false;
   await pin.refresh(force);
   const now=current();
-  return !now.disposed&&now.app===app&&!ctx.abortSignal?.aborted&&pin.match();
+  if(now.disposed||now.app!==app||ctx.abortSignal?.aborted)return false;
+  // status() also invalidates the interval and aborts active work on a failed pin.
+  const state=app.agent.status(session).state;
+  return state==='enabled'||state==='stopped';
  }
- async function acquire(session:string,ctx:Context){
+ async function acquire(session:string,ctx:Context,force=true){
   const {app}=current(),same=app.agent.interval();
-  if(!await live(session,ctx,true)||app!==current().app||!same())return;
+  if(!await live(session,ctx,force)||app!==current().app||!same())return;
   const status=app.agent.status(session);
   const state=status.state==='enabled'&&status.activity==='busy'?'busy':status.state;
   const valid=()=>state==='enabled'&&!current().disposed&&app===current().app&&same()&&
