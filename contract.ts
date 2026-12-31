@@ -1,5 +1,6 @@
 import {CardBinding,CardGeneration,CardRequest,CardResponse,browserAddress,browserRequest,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
-import {lit,arr,int,method,obj,oneOf,opt,Server,SessionId,str,type Static} from '@earendil-works/pi-roam/v1';
+import {ConversationKey} from '@earendil-works/pi-roam/v1/harness';
+import {Session,lit,arr,int,method,obj,oneOf,opt,Server,SessionId,str,type Static} from '@earendil-works/pi-roam/v1';
 import {toolSwitches} from '@earendil-works/pi-roam/v1/harness';
 import {pibot} from './plugin.ts';
 // Keep the existing switch schema, including any per-session opt-outs.
@@ -48,7 +49,13 @@ export const setup=pibot.remote('owner-setup',{
  version:4,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
  methods:{inspect:method(obj({}),Lobby),revoke:method(obj({session:SessionId,generation:str({max:64})}),Lobby),connect:method(obj({ref:str({max:69}),ticket:str({max:64}),consent:lit('persistent-agent-access')}),Lobby)}
 });
+const Ticket=obj({ticket:str({min:36,max:36})});
+export const sourceProof=obj({conversation:ConversationKey,entry:int({min:1}),name:str({min:10,max:255})});
+export const claims=pibot.remote('attachment-claims',{
+ version:1,params:{session:SessionId},hostAddress:({session})=>Session({session}),admission:obj({}),state:{},
+ methods:{take:method(Ticket,obj({source:opt(sourceProof)}))}
+});
 export const attachments=pibot.remote('space-attachments',{
- version:1,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
- methods:{send:method(obj({machine:str({min:1,max:200}),path:str({min:1,max:4096})}),obj({state:str(),guestPath:opt(str())}))}
+ version:2,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
+ methods:{send:method(Ticket,obj({state:str(),guestPath:opt(str())}))}
 });

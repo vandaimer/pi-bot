@@ -31,3 +31,4 @@ export async function dispatch(input:Static<typeof Act>,actions:Actions):Promise
 export {allowed,portList} from './features/previews/ports.ts';
 export {previewHint,forwardHint,previewGuidance} from './features/previews/worker.ts';
 export {sentFile} from './features/files/mentions.ts';
+export {grants} from './features/files/provenance.ts';

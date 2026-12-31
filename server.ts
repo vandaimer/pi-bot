@@ -1,7 +1,8 @@
-import {attachmentBytes} from './features-server.ts';
+import {resolveSent,attachmentBytes} from './features-server.ts';
 import {MachineConnections} from '@earendil-works/pi-roam/v1/server/environments';
 import {ThisDevice,type MachineId} from '@earendil-works/pi-roam/v1/environments';
-import {callerKeyOf,type ThingId} from '@earendil-works/pi-roam/v1';
+import {INPUT_ENTRY} from '@earendil-works/pi-roam/v1/harness';
+import {withTicks,callerKeyOf,type ThingId} from '@earendil-works/pi-roam/v1';
 import {pluginFile} from '@earendil-works/chord/plugins';
 import {choice} from './choice.ts';
 import {allow,contribute,untilAborted,constant,defineFacet,deny} from '@earendil-works/pi-roam/v1';
@@ -9,11 +10,11 @@ import {switchesValue} from '@earendil-works/pi-roam/v1/harness';
 import {sessionOf,type SessionId,type Ctx,type PiRoamPrincipal} from '@earendil-works/pi-roam/v1';
 import {SessionRemoved} from '@earendil-works/pi-roam/v1/server/sessions';
 import {recovery,sessionFence} from './recovery.ts';
-import {SessionWorkspace} from '@earendil-works/pi-roam/v1/sessions';
+import {AgentConversation,SessionWorkspace} from '@earendil-works/pi-roam/v1/sessions';
 import {onboarding} from './onboarding.ts';
 import {admitOwner,Things,makeWorkspace} from '@earendil-works/pi-roam/v1/server';
 import {serveToolSwitches} from '@earendil-works/pi-roam/v1/server/harness';
-import {attachments,previewCards,setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
+import {claims,attachments,previewCards,setup,preview,live,desktop,controls,space,Tools,names} from './contract.ts';
 import {pibot} from './plugin.ts';
 import {execute,policy,spaceRef} from './adapter.ts';
 import {runtime} from './runtime.ts';
@@ -94,7 +95,7 @@ export default defineFacet(host=>{
  let importing=false;
  host.serve(attachments,(_params,_principal,{session},self)=>{
   const keep=self.registry(MachineConnections);
-  return {send:async({machine,path},ctx)=>{
+  return {send:async({ticket},ctx)=>{
    const active=app,same=active.agent.interval(),denied={state:'attachment_unavailable'};
    const valid=()=>!disposed&&active===app&&same()&&!ctx.abortSignal?.aborted&&active.agent.status(session).state==='enabled';
    if(session!==pin.session)return denied;
@@ -107,6 +108,14 @@ export default defineFacet(host=>{
     if(status.state!=='enabled')return {state:status.state};
     if(status.activity==='busy')return {state:'busy'};
     if(!valid())return denied;
+    const {source}=await (await ctx.get(claims,{session})).take({ticket},ctx);
+    if(!source||!valid())return denied;
+    const feed=withTicks(await ctx.get(AgentConversation,{session,conversation:source.conversation}),'read');
+    if(!feed||!valid())return denied;
+    const sent=await resolveSent(source,feed.view.value,max=>feed.entries({limit:50,order:'descending',
+     maxEntry:max as import('@earendil-works/pi-durable').EntryId|undefined},ctx),INPUT_ENTRY);
+    if(!sent||!valid())return denied;
+    const {machine,path}=sent;
     const things=await ctx.get(Things,{});
     const answer=await things.answerOf({workspace:session,thing:machine as ThingId,callerKey:callerKeyOf({kind:'server'})},ctx);
     if(answer?.kind!==ThisDevice.name||!valid())return denied;
