@@ -1,6 +1,5 @@
-import {CardBinding,CardGeneration,CardRequest,CardResponse,browserAddress,browserRequest,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
-import {ConversationKey} from '@earendil-works/pi-roam/v1/harness';
-import {Session,lit,arr,int,method,obj,oneOf,opt,Server,SessionId,str,type Static} from '@earendil-works/pi-roam/v1';
+import {actionFields,responseFields,CardBinding,CardGeneration,CardRequest,CardResponse,browserAddress,browserRequest,Links,PreviewRequest,PreviewResponse} from './features-contract.ts';
+import {lit,arr,int,method,obj,oneOf,opt,Server,SessionId,str,type Static} from '@earendil-works/pi-roam/v1';
 import {toolSwitches} from '@earendil-works/pi-roam/v1/harness';
 import {pibot} from './plugin.ts';
 // Keep the existing switch schema, including any per-session opt-outs.
@@ -31,8 +30,8 @@ export const live=pibot.remote('space-live',{
 });
 export {PreviewRequest,PreviewResponse};
 // One agent tool; keep the two wire contracts strict and independent.
-export const Act=obj({attachment:opt(str({min:10,max:255})),browser:opt(browserAddress),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
-export const ActResult=obj({guestPath:opt(str()),state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
+export const Act=obj({...actionFields,browser:opt(browserAddress),command:opt(str({min:1,max:32768})),seconds:opt(int({min:1,max:120})),forward:opt(PreviewRequest)});
+export const ActResult=obj({...responseFields,state:str(),hint:opt(str()),exitCode:opt(int()),stdout:opt(str()),stderr:opt(str()),links:opt(Links)});
 export const preview=pibot.remote('space-preview',{
  version:2,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
  methods:{forward:method(PreviewRequest,PreviewResponse)}
@@ -48,14 +47,4 @@ export type LobbyState=Static<typeof Lobby>;
 export const setup=pibot.remote('owner-setup',{
  version:4,params:{},hostAddress:()=>Server(),admission:obj({}),state:{},
  methods:{inspect:method(obj({}),Lobby),revoke:method(obj({session:SessionId,generation:str({max:64})}),Lobby),connect:method(obj({ref:str({max:69}),ticket:str({max:64}),consent:lit('persistent-agent-access')}),Lobby)}
-});
-const Ticket=obj({ticket:str({min:36,max:36})});
-export const sourceProof=obj({conversation:ConversationKey,entry:int({min:1}),name:str({min:10,max:255})});
-export const claims=pibot.remote('attachment-claims',{
- version:1,params:{session:SessionId},hostAddress:({session})=>Session({session}),admission:obj({}),state:{},
- methods:{take:method(Ticket,obj({source:opt(sourceProof)}))}
-});
-export const attachments=pibot.remote('space-attachments',{
- version:2,params:{},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},
- methods:{send:method(Ticket,obj({state:str(),guestPath:opt(str())}))}
 });

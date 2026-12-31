@@ -1,7 +1,6 @@
 import { guidance, commandHint, interruptionHint } from './worker-guidance.ts';
-import { conversationKey,inputAuthor,inputMentions } from '@earendil-works/pi-roam/v1/harness';
-import { grants,sentFile,dispatch, forwardHint } from './features-worker.ts';
-import { type Static,allow,deny,constant,agentKind, agentTool, defineFacet, lit, obj, opt, str } from '@earendil-works/pi-roam/v1';
+import { installWorkerFeatures,dispatch, forwardHint } from './features-worker.ts';
+import { agentKind, agentTool, defineFacet, lit, obj, opt, str } from '@earendil-works/pi-roam/v1';
 import {
   chord,
   CODEMODE_TOOL_NAME,
@@ -11,13 +10,13 @@ import {
   ToolTask,
 } from '@earendil-works/pi-roam/v1/worker';
 import {
-  topLevel,HarnessPlugins,
+  HarnessPlugins,
   answered,
   defineTool,
   switchedTools,
   switchesTools,
 } from '@earendil-works/pi-roam/v1/worker/harness';
-import { claims,sourceProof,attachments,preview, Act, ActResult, names, space, Status, Tools } from './contract.ts';
+import { preview, Act, ActResult, names, space, Status, Tools } from './contract.ts';
 // Keep the panel protocol stable; name the handover explicitly for the agent.
 export function agentState<T extends { state: string }>(result: T) {
   return result.state === 'stopped' ? { ...result, state: 'manual_control' } : result;
@@ -29,10 +28,7 @@ const namespace = agentKind(Tools.name);
 const permitted = new Set<string>([CODEMODE_TOOL_NAME, ...names.map((name) => agentTool(Tools.name, name))]);
 const messages = guidance(namespace);
 export default defineFacet((host, self) => {
-  const pending=grants<Static<typeof sourceProof>>();
-  host.serve(claims,()=>({take:async({ticket})=>({source:pending.take(ticket)})}),{
-    admit:(_params,p)=>constant(p.kind==='server'?allow({}):deny('Server only')),untraced:true,
-  });
+  const featureActions=installWorkerFeatures(host);
   // A namespace's instructions are only returned on discovery. Render the routing
   // rule before tool selection and independently gate direct AND nested calls.
   self.contribute(HarnessPlugins, [
@@ -130,26 +126,7 @@ export default defineFacet((host, self) => {
         }
         return answered(
           await dispatch(input, {
-            attachment: async name=>{
-              const denied={state:'attachment_unavailable'};
-              if(!await topLevel(api,context))return denied;
-              const conversationId=api.conversationId;
-              const file=await api.commit(async tx=>{
-                let cursor:Parameters<typeof tx.scanEntries>[2];
-                do{
-                const page=await tx.scanEntries({conversationId},100,cursor);
-                const entry=page.items.find(e=>e.conversationId===conversationId&&inputAuthor(e)?.kind==='person');
-                if(entry)return sentFile(inputMentions(entry),name)?{
-                  conversation:conversationKey(conversationId),entry:entry.id,name,
-                }:undefined;
-                cursor=page.next;
-                }while(cursor);
-                return undefined;
-              },context);
-              if(!file)return denied;
-              return pending.during(file,async ticket=>agentState(await chord(
-                async ctx=>(await ctx.get(attachments,{})).send({ticket},ctx),context)));
-            },
+            ...featureActions(api,context),
             browser: async (args) =>
               withCommandHint(
                 await chord(async (ctx) => (await ctx.get(space, {})).browser(args, ctx), context),

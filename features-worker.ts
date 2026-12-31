@@ -1,34 +1,24 @@
-import type {Static} from '@earendil-works/pi-roam/v1';
-import type {Act,ActResult,Command,PreviewRequest} from './contract.ts';
-import {browserUrl} from './features/browser/url.ts';
+import type {Context,FacetHost,PiRoamPrincipal} from '@earendil-works/pi-roam/v1';
+import type {CodeModeTool} from '@earendil-works/pi-roam/v1/worker/harness';
+export {dispatch,forwardHint,previewGuidance} from './features-actions.ts';
+import {installFiles} from './features/files/worker.ts'; // @feature files
+import {guidance} from './features/files/guidance.ts'; // @feature files
 
-type Result=Static<typeof ActResult>;
-type Actions={
- attachment?:(name:string)=>Promise<Result>;
- command:(args:Command)=>Promise<Result>;
- browser:(args:{url:string})=>Promise<Result>;
- forward:(args:Static<typeof PreviewRequest>)=>Promise<Result>;
-};
-
-// Select before invoking anything. The wire schema checks individual fields,
-// but cannot tell us whether they describe exactly one action.
-export async function dispatch(input:Static<typeof Act>,actions:Actions):Promise<Result>{
- const invalid={state:'invalid_action'};
- const {command,seconds,browser,forward}=input;
- const candidates=[
-  input.attachment===undefined?undefined:()=>actions.attachment?.(input.attachment!)??invalid,
-  command===undefined?undefined:()=>actions.command(seconds===undefined?{command}:{command,seconds}),
-  browser===undefined?undefined:()=>{
-   const url=browserUrl(browser);
-   return url?actions.browser({url}):invalid;
-  },
-  forward===undefined?undefined:()=>actions.forward(forward),
- ].filter(run=>run!==undefined);
- if(candidates.length!==1||(seconds!==undefined&&command===undefined))return invalid;
- return candidates[0]();
+type Guide={action:string;description:string;direction?:(namespace:string)=>string;blocked?:string};
+const guides:Guide[]=[
+ guidance, // @feature files
+];
+export function featureGuidance(namespace:string){
+ return {
+  actions:guides.map(g=>', '+g.action).join(''),
+  description:guides.map(g=>' '+g.description).join(''),
+  direction:guides.map(g=>g.direction?' '+g.direction(namespace):'').join(''),
+  blocked:guides.map(g=>g.blocked??'').join(''),
+ };
 }
-
-export {allowed,portList} from './features/previews/ports.ts';
-export {previewHint,forwardHint,previewGuidance} from './features/previews/worker.ts';
-export {sentFile} from './features/files/mentions.ts';
-export {grants} from './features/files/provenance.ts';
+export function installWorkerFeatures(host:FacetHost<PiRoamPrincipal>){
+ const files=installFiles(host); // @feature files
+ return (api:Parameters<CodeModeTool['execute']>[1],ctx:Context)=>({
+  ...files(api,ctx), // @feature files
+ });
+}

@@ -1,9 +1,11 @@
+import {existsSync} from 'node:fs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {dispatch} from '../features-worker.ts';
+import {dispatch} from '../features-actions.ts';
 
 test('all action combinations: reject before calling any RPC or invoke exactly one',async()=>{
- for(let mask=0;mask<32;mask++){
+ const combinations=existsSync(new URL('../features/files/',import.meta.url))?32:16;
+ for(let mask=0;mask<combinations;mask++){
   const calls:string[]=[];
   const record=(key:string)=>async()=>{calls.push(key);return {state:'ok'}};
   const result=await dispatch({

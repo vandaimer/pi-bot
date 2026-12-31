@@ -21,6 +21,23 @@ feature directories. The command gate remains shared.
 This is source organization, not runtime feature toggling. Removing an RPC or
 changing a wire schema requires a compatibility review and versioning.
 
+## Cross-facet contributions
+
+Use `features/files/` as the example. The contract, handler, worker, wording and tests live together. A transcript card (`card.tsx`) is a web registration with its own owner RPC, not a display-only optional `web.tsx` slot. It must not bypass admission. `features-*.ts[x]` connects these pieces to the host:
+
+| Bridge | Responsibility |
+| --- | --- |
+| `features-contract.ts` | Compose action and response fields; optional RPCs belong to the feature contract. |
+| `features-actions.ts` | Portable, mutually exclusive action selection; no Pi runtime dependency. |
+| `features-adapter.ts` | Portable job types and planning, never process execution. |
+| `features-server.ts` | Register handlers with revocable access and collect cleanup hooks. |
+| `features-worker.ts` | Compose tools, actions and guidance. Core guards grants and routing. |
+| `features-web.tsx` | Register transcript cards and compose optional presentation slots. |
+
+`feature-access.ts` captures a control interval before asynchronous checks. Its lease can run jobs only through the existing runtime, and becomes invalid after takeover, replacement, cancellation or disposal. A read of an existing owner receipt checks binding liveness without creating a new guest operation. The server still owns the runtime; no feature gets a CLI handle or consent mutator.
+
+Mark registration lines `// @feature files` (substitute the directory name for another feature). `npm run check:features` discovers non-slot feature directories, except the pre-existing browser and previews modules, in a fresh npm package. For each it removes just that folder and its tagged bridge lines, then runs strict TypeScript, plugin check and the remaining tests. The core is never patched in these builds. This is a build-time check, not a runtime switch or proof of host security. `test/architecture.test.ts` also checks ownership and representative leaks; reviewers still inspect the diff for semantic coupling. Use the pinned host and compiler in `node_modules` here or one level above, as in CI.
+
 ## Optional web contributions
 
 Use the [Pi Threads composition pattern](https://github.com/vandaimer/pi-threads/blob/3d3f0b1/CONTRIBUTING.md#optional-features): core owns invariants, optional behavior plugs into small typed slots, and removal is tested. This is a build-time convention, not a feature flag service.
