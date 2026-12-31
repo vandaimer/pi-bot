@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Command} from './contract.ts';
-export type Job={kind:'screen'}|{kind:'browser',url:string}|({kind:'act'}&Command);
+import type {FileJob} from './features-server.ts';
+export type Job=FileJob|{kind:'screen'}|{kind:'browser',url:string}|({kind:'act'}&Command);
 export type Reply={state:string,stdout:string,stderr:string,exitCode:number,data:string};
 export function empty(state:string):Reply{return {state,stdout:'',stderr:'',exitCode:-1,data:''}}
 export function gate(bound:string,match:()=>boolean,execute:(job:Job,signal:AbortSignal)=>Promise<Reply>,choice?:{read:()=>boolean|null,save:(enabled:boolean)=>void},onRevoke?:(reason:'stop'|'invalid')=>void){
